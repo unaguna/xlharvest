@@ -277,3 +277,48 @@ def test_run_as_module():
     r = subprocess.run([sys.executable, "-m", "xlharvest", "--version"], capture_output=True, text=True)
     assert r.returncode == 0
     assert r.stdout.startswith("xlharvest ")
+
+
+def _run_cli(args, stdout):
+    import subprocess
+    import sys
+
+    return subprocess.run([sys.executable, "-m", "xlharvest", *args], stdout=stdout, stderr=subprocess.PIPE)
+
+
+def test_stdout_redirected_to_file_has_bom(setup):
+    tmp, cfg, d = setup
+    out = tmp / "redirected.csv"
+    with out.open("wb") as f:
+        r = _run_cli(["-c", str(cfg), str(d / "a")], f)
+    assert r.returncode == 0, r.stderr.decode()
+    raw = out.read_bytes()
+    assert raw.startswith(b"\xef\xbb\xbf")
+    assert "山田" in raw.decode("utf-8-sig")
+
+
+def test_stdout_redirected_json_has_no_bom(setup):
+    tmp, cfg, d = setup
+    out = tmp / "redirected.json"
+    with out.open("wb") as f:
+        r = _run_cli(["-c", str(cfg), "-f", "json", str(d / "a")], f)
+    assert r.returncode == 0, r.stderr.decode()
+    assert not out.read_bytes().startswith(b"\xef\xbb\xbf")
+
+
+def test_stdout_pipe_has_no_bom(setup):
+    import subprocess
+
+    tmp, cfg, d = setup
+    r = _run_cli(["-c", str(cfg), str(d / "a")], subprocess.PIPE)
+    assert r.returncode == 0, r.stderr.decode()
+    assert r.stdout.startswith(b"_file,name,age,tags")
+
+
+def test_stdout_redirected_with_explicit_encoding(setup):
+    tmp, cfg, d = setup
+    out = tmp / "redirected.csv"
+    with out.open("wb") as f:
+        r = _run_cli(["-c", str(cfg), "--encoding", "utf-8", str(d / "a")], f)
+    assert r.returncode == 0, r.stderr.decode()
+    assert out.read_bytes().startswith(b"_file,")
