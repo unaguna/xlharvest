@@ -169,14 +169,18 @@ def test_broken_file(tmp_path):
 
 def _set_cached_value(path, cell_ref, formula, cached):
     """openpyxl は数式の計算結果を保存しないので、Excel が保存したのと同じ形に書き換える。"""
+    import re
     import zipfile
+
     with zipfile.ZipFile(path) as z:
         files = {n: z.read(n) for n in z.namelist()}
     name = "xl/worksheets/sheet1.xml"
     xml = files[name].decode("utf-8")
-    old = f'<c r="{cell_ref}"><f>{formula}</f><v></v></c>'
-    assert old in xml
-    files[name] = xml.replace(old, f'<c r="{cell_ref}"><f>{formula}</f><v>{cached}</v></c>').encode("utf-8")
+    # openpyxl が書く数式セルの形は環境によって違う（<v></v> / <v /> など）ので、セルごと置き換える
+    pattern = re.compile(rf'<c r="{cell_ref}"(?:\s[^>]*)?(?:/>|>.*?</c>)', re.DOTALL)
+    xml, n = pattern.subn(f'<c r="{cell_ref}"><f>{formula}</f><v>{cached}</v></c>', xml)
+    assert n == 1, xml
+    files[name] = xml.encode("utf-8")
     with zipfile.ZipFile(path, "w") as z:
         for n, b in files.items():
             z.writestr(n, b)
