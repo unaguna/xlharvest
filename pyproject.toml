@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "xlharvest"
 version = "0.1.0"
-description = "Excel の回答用紙から決まったセルの値を抜き出し、CSV / JSON にまとめるツール"
+description = "Excel ファイルの指定したセルから値を抽出し、CSV / JSON にまとめるツール"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [

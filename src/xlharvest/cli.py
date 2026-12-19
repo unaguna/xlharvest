@@ -25,7 +25,7 @@ FORMATS = {".csv": "csv", ".json": "json"}
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="xlharvest",
-        description="Excel の回答用紙から、設定ファイルで指定したセルの値を抜き出して CSV / JSON にまとめます。",
+        description="Excel ファイルから設定ファイルで指定したセルの値を抽出し、CSV / JSON にまとめます。",
     )
     p.add_argument("inputs", nargs="+", metavar="INPUT",
                    help="入力ファイルまたはディレクトリ（ディレクトリは中の .xlsx / .xlsm をサブフォルダも含めて対象にする）")
