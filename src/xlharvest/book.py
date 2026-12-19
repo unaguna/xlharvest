@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import warnings
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
+from xml.etree.ElementTree import iterparse
 
 import openpyxl
-from openpyxl.utils.cell import get_column_letter
+from openpyxl.reader.excel import ExcelReader
+from openpyxl.utils.cell import coordinate_to_tuple, get_column_letter
+from openpyxl.xml.constants import SHEET_MAIN_NS
 from openpyxl.worksheet.worksheet import Worksheet
 
 from .config import MAX_COL, MAX_ROW, Bounds, CellSource, Find, SheetSpec, parse_range_ref
@@ -28,7 +31,10 @@ class Book:
                 self.wb = openpyxl.load_workbook(path, data_only=True)
         except Exception as e:  # 壊れたファイル、パスワード付き、xlsx 以外など
             raise HarvestError(f"Excel ファイルとして開けません（{type(e).__name__}: {e}）") from None
+        self.path = path
         self._merged: Dict[str, Dict[Tuple[int, int], Bounds]] = {}
+        # シート名 -> 計算結果が保存されていない数式セルの (行, 列)。空欄を読んだときに初めて調べる
+        self._uncached: Optional[Dict[str, Set[Tuple[int, int]]]] = None
 
     # ---- sheets ------------------------------------------------------------
 
@@ -72,16 +78,49 @@ class Book:
         merged = self.merged_bounds(ws, row, col)
         if merged is not None:
             row, col = merged[0], merged[1]
-        return ws.cell(row=row, column=col).value
+        v = ws.cell(row=row, column=col).value
+        if v is None:
+            self._check_cached(ws, [(row, col)])
+        return v
 
     def values(self, ws: Worksheet, bounds: Bounds) -> List[Any]:
         """範囲内のセルの値を行優先で並べる（結合セルの左上以外は空になる）。"""
         r1, c1, r2, c2 = bounds
-        return [
-            v
-            for row in ws.iter_rows(min_row=r1, min_col=c1, max_row=r2, max_col=c2, values_only=True)
-            for v in row
-        ]
+        result: List[Any] = []
+        empty: List[Tuple[int, int]] = []
+        for r_off, row in enumerate(
+            ws.iter_rows(min_row=r1, min_col=c1, max_row=r2, max_col=c2, values_only=True)
+        ):
+            for c_off, v in enumerate(row):
+                if v is None:
+                    empty.append((r1 + r_off, c1 + c_off))
+                result.append(v)
+        if empty:
+            self._check_cached(ws, empty)
+        return result
+
+    # ---- formula cells without cached values ---------------------------------
+
+    def _check_cached(self, ws: Worksheet, cells: List[Tuple[int, int]]) -> None:
+        """空欄として読んだセルが、計算結果の保存されていない数式でないことを確かめる。
+
+        数式セルは Excel が保存した計算結果を読む。Excel で保存されていないファイル
+        （スクリプトなどが作ったもの）には計算結果がなく、そのままでは空欄に見えてしまう。
+        """
+        if self._uncached is None:
+            self._uncached = _find_uncached_formulas(self.path)
+        uncached = self._uncached.get(ws.title)
+        if not uncached:
+            return
+        hits = [rc for rc in cells if rc in uncached]
+        if not hits:
+            return
+        where = ", ".join(cell_name(r, c) for r, c in hits[:5])
+        more = f" ほか（計 {len(hits)} 個）" if len(hits) > 5 else ""
+        raise HarvestError(
+            f"セル {where}{more} は数式ですが、計算結果が保存されていません。"
+            "Excel で開いて保存し直してください"
+        )
 
     # ---- locating ------------------------------------------------------------
 
@@ -176,6 +215,60 @@ class Book:
             return self.values(ws, bounds)
         _check_bounds((row, col, row, col))
         return self.value(ws, row, col)
+
+
+_C = f"{{{SHEET_MAIN_NS}}}c"
+_F = f"{{{SHEET_MAIN_NS}}}f"
+_V = f"{{{SHEET_MAIN_NS}}}v"
+_ROW = f"{{{SHEET_MAIN_NS}}}row"
+
+
+def _find_uncached_formulas(path: Path) -> Dict[str, Set[Tuple[int, int]]]:
+    """ワークシートごとに、数式があるのに計算結果が保存されていないセルを集める。
+
+    openpyxl は data_only=True でも空文字の計算結果と「結果なし」を区別しないので、
+    シートの XML を直接見る。結果が空文字なら Excel は t="str" と空の <v> を書く。
+    """
+    found: Dict[str, Set[Tuple[int, int]]] = {}
+    try:
+        reader = ExcelReader(path)
+    except Exception:
+        return found
+    try:
+        reader.read_manifest()
+        reader.read_workbook()
+        for sheet, rel in reader.parser.find_sheets():
+            target = rel.target.lstrip("/")
+            if target not in reader.valid_files:
+                continue
+            cells: Set[Tuple[int, int]] = set()
+            with reader.archive.open(target) as src:
+                row, col = 0, 0
+                for event, el in iterparse(src, events=("start", "end")):
+                    if el.tag == _ROW:
+                        if event == "start":
+                            r = el.get("r")
+                            row, col = (int(r) if r else row + 1), 0
+                        else:
+                            el.clear()
+                        continue
+                    if event != "end" or el.tag != _C:
+                        continue
+                    ref = el.get("r")
+                    if ref:
+                        row, col = coordinate_to_tuple(ref)
+                    else:
+                        col += 1
+                    if el.find(_F) is not None and not el.findtext(_V) and el.get("t") != "str":
+                        cells.add((row, col))
+            if cells:
+                found[sheet.name] = cells
+    except Exception:
+        # 調べられなければ、これまでどおり空欄として扱う
+        return found
+    finally:
+        reader.archive.close()
+    return found
 
 
 def _check_bounds(bounds: Bounds) -> None:
