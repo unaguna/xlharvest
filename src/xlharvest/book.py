@@ -37,15 +37,18 @@ class Book:
             # 設定の検証で防いでいる。アクティブシートは回答者次第で変わるので読まない
             raise RuntimeError("読むシートが指定されていません")
         if isinstance(spec, int):
-            if spec >= len(self.wb.worksheets):
-                raise HarvestError(f"シート番号 {spec} がありません（シートは {len(self.wb.worksheets)} 枚）")
-            ws = self.wb.worksheets[spec]
+            # Excel のタブの並び（グラフシートも含む）で数える
+            names = self.wb.sheetnames
+            if spec >= len(names):
+                raise HarvestError(f"シート番号 {spec} がありません（シートは {len(names)} 枚）")
+            ws = self.wb[names[spec]]
         else:
             if spec not in self.wb.sheetnames:
                 raise HarvestError(f"シート {spec!r} がありません（あるシート: {', '.join(self.wb.sheetnames)}）")
             ws = self.wb[spec]
         if not isinstance(ws, Worksheet):
-            raise HarvestError(f"シート {ws.title!r} はワークシートではありません")
+            what = f"シート番号 {spec}（{ws.title!r}）" if isinstance(spec, int) else f"シート {ws.title!r}"
+            raise HarvestError(f"{what} はワークシートではありません")
         return ws
 
     # ---- merged cells --------------------------------------------------------
