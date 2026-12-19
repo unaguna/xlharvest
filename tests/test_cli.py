@@ -1,0 +1,165 @@
+import json
+import shutil
+from pathlib import Path
+
+import pytest
+
+from conftest import build_book
+from xlharvest.cli import main
+
+EXAMPLES = Path(__file__).resolve().parent.parent / "examples"
+
+CONFIG = """\
+version: 1
+fields:
+  - name: name
+    cell: A1
+    required: true
+  - name: age
+    cell: A2
+    type: integer
+  - name: tags
+    cell: {range: "B1:B3"}
+"""
+
+
+@pytest.fixture
+def setup(tmp_path):
+    cfg = tmp_path / "form.yaml"
+    cfg.write_text(CONFIG, encoding="utf-8")
+    d = tmp_path / "collected"
+    build_book(d / "a" / "1.xlsx", {"S": {"A1": "山田", "A2": 30, "B1": "x", "B3": "y"}})
+    build_book(d / "b" / "2.xlsx", {"S": {"A1": "佐藤", "A2": "40"}})
+    build_book(d / "3.xlsm", {"S": {"A1": "鈴木"}})
+    (d / "~$1.xlsx").write_bytes(b"lock file")
+    (d / "memo.txt").write_text("ignore me")
+    return tmp_path, cfg, d
+
+
+def test_csv_to_file_has_bom(setup, capsys):
+    tmp, cfg, d = setup
+    out = tmp / "answers.csv"
+    assert main(["-c", str(cfg), "-o", str(out), str(d)]) == 0
+    raw = out.read_bytes()
+    assert raw.startswith(b"\xef\xbb\xbf")
+    lines = raw.decode("utf-8-sig").splitlines()
+    assert lines[0] == "_file,name,age,tags"
+    # ディレクトリ内は相対パス順（3.xlsm, a/1.xlsx, b/2.xlsx）
+    assert lines[1].endswith(",鈴木,,")
+    assert lines[2].endswith(",山田,30,x; y")
+    assert lines[3].endswith(",佐藤,40,")
+    assert "3 件を" in capsys.readouterr().err
+
+
+def test_csv_without_bom(setup):
+    tmp, cfg, d = setup
+    out = tmp / "answers.csv"
+    assert main(["-c", str(cfg), "-o", str(out), "--encoding", "utf-8", str(d)]) == 0
+    assert out.read_bytes().startswith(b"_file")
+
+
+def test_json_by_extension(setup):
+    tmp, cfg, d = setup
+    out = tmp / "answers.json"
+    assert main(["-c", str(cfg), "-o", str(out), str(d / "a" / "1.xlsx")]) == 0
+    data = json.loads(out.read_text(encoding="utf-8"))
+    assert data == [{"_file": str(d / "a" / "1.xlsx"), "name": "山田", "age": 30, "tags": ["x", "y"]}]
+    assert "山田" in out.read_text(encoding="utf-8")  # ensure_ascii=False
+
+
+def test_stdout_defaults_to_csv(setup, capsysbinary):
+    tmp, cfg, d = setup
+    assert main(["-c", str(cfg), str(d / "a")]) == 0
+    out = capsysbinary.readouterr().out.decode("utf-8")
+    assert out.splitlines()[0] == "_file,name,age,tags"
+
+
+def test_unknown_extension_needs_format(setup, capsys):
+    tmp, cfg, d = setup
+    with pytest.raises(SystemExit) as e:
+        main(["-c", str(cfg), "-o", str(tmp / "out.txt"), str(d)])
+    assert e.value.code == 2
+    assert main(["-c", str(cfg), "-o", str(tmp / "out.txt"), "-f", "json", str(d)]) == 0
+
+
+def test_skip_reports_and_continues(setup, capsys):
+    tmp, cfg, d = setup
+    build_book(d / "c" / "4.xlsx", {"S": {"A2": "二十"}})
+    out = tmp / "answers.json"
+    assert main(["-c", str(cfg), "-o", str(out), str(d)]) == 1
+    err = capsys.readouterr().err
+    assert "4.xlsx: name: 必須項目が空欄です" in err
+    assert "4.xlsx: age: integer に変換できません: '二十'" in err
+    assert "4 件中 1 件" in err
+    assert len(json.loads(out.read_text(encoding="utf-8"))) == 3
+
+
+def test_fail_stops_without_output(setup, capsys):
+    tmp, cfg, d = setup
+    build_book(d / "0.xlsx", {"S": {}})
+    out = tmp / "answers.json"
+    assert main(["-c", str(cfg), "-o", str(out), "--on-error", "fail", str(d)]) == 1
+    assert not out.exists()
+    assert "中断しました" in capsys.readouterr().err
+
+
+def test_check(setup, capsys):
+    tmp, cfg, d = setup
+    build_book(d / "0.xlsx", {"S": {}})
+    assert main(["-c", str(cfg), "--check", str(d)]) == 1
+    out = capsys.readouterr().out
+    assert "NG  " in out and "0.xlsx: name: 必須項目が空欄です" in out
+    assert "OK  " in out
+    assert "4 件中 OK 3 件、エラー 1 件" in out
+    assert not list(tmp.glob("*.csv"))
+
+
+def test_config_error_exit_2(setup, capsys):
+    tmp, cfg, d = setup
+    cfg.write_text("fields:\n  - name: a\n    cell: Q\n", encoding="utf-8")
+    assert main(["-c", str(cfg), str(d)]) == 2
+    err = capsys.readouterr().err
+    assert "誤りがあります" in err and "fields[0] (a).cell" in err
+
+
+def test_missing_and_unsupported_inputs(setup, capsys):
+    tmp, cfg, d = setup
+    old = tmp / "old.xls"
+    old.write_bytes(b"")
+    out = tmp / "a.csv"
+    assert main(["-c", str(cfg), "-o", str(out), str(tmp / "nothing.xlsx"), str(old), str(d / "3.xlsm")]) == 1
+    err = capsys.readouterr().err
+    assert "nothing.xlsx: ファイルが見つかりません" in err
+    assert "old.xls: 対応していない形式です" in err
+
+
+def test_wildcard_expanded_internally(setup):
+    tmp, cfg, d = setup
+    out = tmp / "a.json"
+    assert main(["-c", str(cfg), "-o", str(out), str(d / "*" / "*.xlsx")]) == 0
+    assert [r["name"] for r in json.loads(out.read_text(encoding="utf-8"))] == ["山田", "佐藤"]
+
+
+def test_duplicates_removed(setup):
+    tmp, cfg, d = setup
+    out = tmp / "a.json"
+    assert main(["-c", str(cfg), "-o", str(out), str(d / "a"), str(d / "a" / "1.xlsx")]) == 0
+    assert len(json.loads(out.read_text(encoding="utf-8"))) == 1
+
+
+def test_examples(tmp_path):
+    out = tmp_path / "answers.json"
+    shutil.copytree(EXAMPLES / "collected", tmp_path / "collected")
+    assert main(["-c", str(EXAMPLES / "form.yaml"), "-o", str(out), str(tmp_path / "collected")]) == 0
+    data = json.loads(out.read_text(encoding="utf-8"))
+    assert [r["employee_id"] for r in data] == ["12345", "23456", "34567"]
+    yamada = data[0]
+    assert yamada["team"] == "営業部"
+    assert yamada["name"] == "山田 太郎"
+    assert yamada["dept_code"] == "S01"
+    assert yamada["email"] == "yamada@example.com"
+    assert yamada["joined_on"] == "2015-04-01"
+    assert yamada["agree"] is True
+    assert yamada["interests"] == ["データ分析", "プレゼン"]
+    assert yamada["location"] == "東京"
+    assert data[2]["agree"] is False and data[2]["interests"] == []

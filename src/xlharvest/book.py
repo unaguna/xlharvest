@@ -1,0 +1,180 @@
+"""Excel ブックを開き、セルの位置を決めて値を読む。"""
+
+from __future__ import annotations
+
+import warnings
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
+
+import openpyxl
+from openpyxl.utils.cell import get_column_letter
+from openpyxl.worksheet.worksheet import Worksheet
+
+from .config import MAX_COL, MAX_ROW, Bounds, CellSource, Find, SheetSpec, parse_range_ref
+from .convert import to_text
+from .errors import HarvestError
+
+
+def cell_name(row: int, col: int) -> str:
+    return f"{get_column_letter(col)}{row}"
+
+
+class Book:
+    def __init__(self, path: Path):
+        try:
+            with warnings.catch_warnings():
+                # データの入力規則などの未対応機能の警告は利用者に関係ないので出さない
+                warnings.simplefilter("ignore")
+                self.wb = openpyxl.load_workbook(path, data_only=True)
+        except Exception as e:  # 壊れたファイル、パスワード付き、xlsx 以外など
+            raise HarvestError(f"Excel ファイルとして開けません（{type(e).__name__}: {e}）") from None
+        self._merged: Dict[str, Dict[Tuple[int, int], Bounds]] = {}
+
+    # ---- sheets ------------------------------------------------------------
+
+    def sheet(self, spec: SheetSpec) -> Worksheet:
+        if spec is None:
+            ws = self.wb.active
+        elif isinstance(spec, int):
+            if spec >= len(self.wb.worksheets):
+                raise HarvestError(f"シート番号 {spec} がありません（シートは {len(self.wb.worksheets)} 枚）")
+            ws = self.wb.worksheets[spec]
+        else:
+            if spec not in self.wb.sheetnames:
+                raise HarvestError(f"シート {spec!r} がありません（あるシート: {', '.join(self.wb.sheetnames)}）")
+            ws = self.wb[spec]
+        if not isinstance(ws, Worksheet):
+            raise HarvestError(f"シート {ws.title!r} はワークシートではありません")
+        return ws
+
+    # ---- merged cells --------------------------------------------------------
+
+    def merged_bounds(self, ws: Worksheet, row: int, col: int) -> Optional[Bounds]:
+        table = self._merged.get(ws.title)
+        if table is None:
+            table = {}
+            for mr in ws.merged_cells.ranges:
+                b = (mr.min_row, mr.min_col, mr.max_row, mr.max_col)
+                for r in range(mr.min_row, mr.max_row + 1):
+                    for c in range(mr.min_col, mr.max_col + 1):
+                        table[(r, c)] = b
+            self._merged[ws.title] = table
+        return table.get((row, col))
+
+    # ---- reading -----------------------------------------------------------
+
+    def value(self, ws: Worksheet, row: int, col: int) -> Any:
+        """1 つのセルの値。結合セルの一部なら、結合範囲の左上の値。"""
+        merged = self.merged_bounds(ws, row, col)
+        if merged is not None:
+            row, col = merged[0], merged[1]
+        return ws.cell(row=row, column=col).value
+
+    def values(self, ws: Worksheet, bounds: Bounds) -> List[Any]:
+        """範囲内のセルの値を行優先で並べる（結合セルの左上以外は空になる）。"""
+        r1, c1, r2, c2 = bounds
+        return [
+            v
+            for row in ws.iter_rows(min_row=r1, min_col=c1, max_row=r2, max_col=c2, values_only=True)
+            for v in row
+        ]
+
+    # ---- locating ------------------------------------------------------------
+
+    def resolve_name(self, name: str, ws: Worksheet) -> Tuple[Worksheet, int, int]:
+        dn = ws.defined_names.get(name) or self.wb.defined_names.get(name)
+        if dn is None:
+            for other in self.wb.worksheets:
+                if name in other.defined_names:
+                    dn = other.defined_names[name]
+                    break
+        if dn is None:
+            raise HarvestError(f"名前の定義 {name!r} がありません")
+        try:
+            destinations = list(dn.destinations)
+        except Exception:
+            destinations = []
+        if not destinations:
+            raise HarvestError(f"名前の定義 {name!r} はセルを指していません（{dn.attr_text}）")
+        sheet_title, ref = destinations[0]
+        if sheet_title not in self.wb.sheetnames:
+            raise HarvestError(f"名前の定義 {name!r} の参照先シート {sheet_title!r} がありません")
+        try:
+            r1, c1, _, _ = parse_range_ref(ref)
+        except ValueError:
+            raise HarvestError(f"名前の定義 {name!r} の参照先を読めません（{dn.attr_text}）") from None
+        return self.sheet(sheet_title), r1, c1
+
+    def find(self, ws: Worksheet, find: Find) -> Tuple[int, int]:
+        if find.within is not None:
+            r1, c1, r2, c2 = find.within
+        else:
+            r1, c1, r2, c2 = ws.min_row, ws.min_column, ws.max_row, ws.max_column
+        hits: List[Tuple[int, int]] = []
+        for r_off, row in enumerate(
+            ws.iter_rows(min_row=r1, min_col=c1, max_row=r2, max_col=c2, values_only=True)
+        ):
+            for c_off, v in enumerate(row):
+                if v is None:
+                    continue
+                text = to_text(v)
+                if text and find.pattern.match(text):
+                    hits.append((r1 + r_off, c1 + c_off))
+        label = find.pattern.source
+        if find.nth is not None:
+            if len(hits) < find.nth:
+                raise HarvestError(
+                    f"{label!r} に一致するセルが {find.nth} 個目までありません（{len(hits)} 個）"
+                )
+            return hits[find.nth - 1]
+        if not hits:
+            raise HarvestError(f"{label!r} に一致するセルが見つかりません")
+        if len(hits) > 1:
+            where = ", ".join(cell_name(r, c) for r, c in hits[:5])
+            more = " ほか" if len(hits) > 5 else ""
+            raise HarvestError(
+                f"{label!r} に一致するセルが {len(hits)} 個あります（{where}{more}）。"
+                "nth で何番目かを選ぶか、within で範囲を絞ってください"
+            )
+        return hits[0]
+
+    def read(self, src: CellSource, default_sheet: SheetSpec) -> Any:
+        """CellSource が指すセルの値を読む。範囲ならリスト。"""
+        ws = self.sheet(src.sheet if src.sheet is not None else default_sheet)
+        dr, dc = src.offset
+
+        if src.range is not None:
+            r1, c1, r2, c2 = src.range
+            bounds = (r1 + dr, c1 + dc, r2 + dr, c2 + dc)
+            _check_bounds(bounds)
+            return self.values(ws, bounds)
+
+        if src.address is not None:
+            row, col = src.address
+        elif src.defined_name is not None:
+            ws, row, col = self.resolve_name(src.defined_name, ws)
+        elif src.find is not None:
+            row, col = self.find(ws, src.find)
+        else:
+            raise RuntimeError("セルの位置の決め方が実装されていません")
+
+        anchor = self.merged_bounds(ws, row, col) or (row, col, row, col)
+        if src.offset_from == "end":
+            row, col = anchor[2], anchor[3]
+        else:
+            row, col = anchor[0], anchor[1]
+        row, col = row + dr, col + dc
+
+        if src.size is not None:
+            rows, cols = src.size
+            bounds = (row, col, row + rows - 1, col + cols - 1)
+            _check_bounds(bounds)
+            return self.values(ws, bounds)
+        _check_bounds((row, col, row, col))
+        return self.value(ws, row, col)
+
+
+def _check_bounds(bounds: Bounds) -> None:
+    r1, c1, r2, c2 = bounds
+    if r1 < 1 or c1 < 1 or r2 > MAX_ROW or c2 > MAX_COL:
+        raise HarvestError("ずらした先がシートの範囲外です")
