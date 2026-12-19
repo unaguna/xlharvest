@@ -88,3 +88,32 @@ def test_custom_boolean_values():
     assert convert("未", "boolean", ["済"], ["未"]) is False
     with pytest.raises(ValueError):
         convert("はい", "boolean", ["済"], ["未"])
+
+
+@pytest.mark.parametrize("type_, value, expected", [
+    ("date", "令和8年4月1日", dt.date(2026, 4, 1)),
+    ("date", "令和 8 年 4 月 1 日", dt.date(2026, 4, 1)),
+    ("date", "令和元年5月1日", dt.date(2019, 5, 1)),
+    ("date", "R8.4.1", dt.date(2026, 4, 1)),
+    ("date", "R8/4/1", dt.date(2026, 4, 1)),
+    ("date", "r08-04-01", dt.date(2026, 4, 1)),
+    ("date", "Ｒ８．４．１", dt.date(2026, 4, 1)),
+    ("date", "H31.4.30", dt.date(2019, 4, 30)),
+    ("date", "平成31年5月1日", dt.date(2019, 5, 1)),
+    ("date", "㍻元年1月8日", dt.date(1989, 1, 8)),
+    ("date", "昭和64年1月7日", dt.date(1989, 1, 7)),
+    ("date", "S50.10.10", dt.date(1975, 10, 10)),
+    ("date", "大正15年12月24日", dt.date(1926, 12, 24)),
+    ("date", "明治45年7月29日", dt.date(1912, 7, 29)),
+    ("datetime", "令和8年4月1日 9:30", dt.datetime(2026, 4, 1, 9, 30)),
+])
+def test_convert_wareki(type_, value, expected):
+    assert convert(value, type_) == expected
+
+
+@pytest.mark.parametrize("value", [
+    "令和元年4月30日", "平成元年1月7日", "令和0年5月1日", "令和8年13月1日", "X8.4.1", "令和年4月1日",
+])
+def test_convert_wareki_error(value):
+    with pytest.raises(ValueError, match="date に変換できません"):
+        convert(value, "date")

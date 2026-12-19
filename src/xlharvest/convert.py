@@ -21,6 +21,21 @@ _DATE_RE = re.compile(
     r"(?:(?:\s+|T)(?P<H>\d{1,2}):(?P<M>\d{2})(?::(?P<S>\d{2})(?:\.\d+)?)?)?$"
 )
 _COMPACT_DATE_RE = re.compile(r"^(?P<y>\d{4})(?P<m>\d{2})(?P<d>\d{2})$")
+_WAREKI_RE = re.compile(
+    r"^(?P<era>明治|大正|昭和|平成|令和|[MTSHR])\s*(?P<y>\d{1,2}|元)\s*[-/.年]\s*"
+    r"(?P<m>\d{1,2})\s*[-/.月]\s*(?P<d>\d{1,2})\s*日?"
+    r"(?:(?:\s+|T)(?P<H>\d{1,2}):(?P<M>\d{2})(?::(?P<S>\d{2})(?:\.\d+)?)?)?$",
+    re.IGNORECASE,
+)
+# 元号ごとの開始日。略記（アルファベット 1 文字）も同じ元号を指す。
+_ERAS = {
+    "明治": dt.date(1868, 10, 23),
+    "大正": dt.date(1912, 7, 30),
+    "昭和": dt.date(1926, 12, 25),
+    "平成": dt.date(1989, 1, 8),
+    "令和": dt.date(2019, 5, 1),
+}
+_ERA_ABBR = {"M": "明治", "T": "大正", "S": "昭和", "H": "平成", "R": "令和"}
 
 
 def is_empty(value: Any) -> bool:
@@ -121,7 +136,32 @@ def _to_datetime(value: Any) -> dt.datetime:
                 int(parts.get("M") or 0),
                 int(parts.get("S") or 0),
             )
+        m = _WAREKI_RE.match(s)
+        if m:
+            return _wareki_to_datetime(m.groupdict())
     raise ValueError
+
+
+def _wareki_to_datetime(parts: dict) -> dt.datetime:
+    """和暦（令和8年4月1日、R8.4.1 など）を西暦の日時にする。"""
+    era = _ERA_ABBR.get(parts["era"].upper(), parts["era"])
+    start = _ERAS[era]
+    era_year = 1 if parts["y"] == "元" else int(parts["y"])
+    if era_year < 1:
+        raise ValueError
+    result = dt.datetime(
+        start.year + era_year - 1,
+        int(parts["m"]),
+        int(parts["d"]),
+        int(parts.get("H") or 0),
+        int(parts.get("M") or 0),
+        int(parts.get("S") or 0),
+    )
+    # 元号が始まる前の日付（令和元年4月1日など）は誤記とみなす。
+    # 改元後の日付を旧元号で書いたもの（平成31年5月1日など）は受け付ける。
+    if result.date() < start:
+        raise ValueError
+    return result
 
 
 def convert(

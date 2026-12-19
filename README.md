@@ -75,7 +75,7 @@ fields:
 | `name` | 出力上のキー名（必須、重複不可） |
 | `cell` / `file` | 取得元。どちらか 1 つ（下記） |
 | `extract` | 取得した値の一部をパターンで切り出す |
-| `type` | `string`（既定）/ `integer` / `number` / `boolean` / `date` / `datetime` |
+| `type` | `string`（既定）/ `integer` / `number` / `boolean` / `date` / `datetime`。`date` / `datetime` は日付セルのほか、`2026/4/1`・`2026年4月1日` のような文字列や、`令和8年4月1日`・`令和元年5月1日`・`R8.4.1` のような和暦（明治〜令和）も読める |
 | `required` | `true` なら空欄をエラーにする（既定 `false`）。`default` や、`true_values` / `false_values` の `""` とは一緒に使えない |
 | `default` | 空欄のときに入れる値 |
 | `strip` | 前後の空白を除去する（既定 `true`） |
