@@ -50,3 +50,41 @@ def test_convert(type_, value, expected):
 def test_convert_error(type_, value):
     with pytest.raises(ValueError, match=f"{type_} に変換できません"):
         convert(value, type_)
+
+
+@pytest.mark.parametrize("type_, value, expected", [
+    ("integer", "1e3", 1000),
+    ("integer", "-７", -7),
+    ("number", 3, 3),
+    ("number", "１,２３４.５", 1234.5),
+    ("boolean", 0, False),
+    ("date", dt.date(2026, 4, 1), dt.date(2026, 4, 1)),
+    ("datetime", dt.date(2026, 4, 1), dt.datetime(2026, 4, 1)),
+    ("datetime", "2026.4.1 9:05", dt.datetime(2026, 4, 1, 9, 5)),
+    ("string", True, "TRUE"),
+    ("string", dt.time(9, 30), "09:30:00"),
+])
+def test_convert_more(type_, value, expected):
+    result = convert(value, type_)
+    assert result == expected and type(result) is type(expected)
+
+
+@pytest.mark.parametrize("type_, value", [
+    ("integer", "inf"), ("number", True), ("number", "inf"), ("number", None),
+    ("date", 10 ** 9), ("datetime", "2026-04-01 25:00"),
+])
+def test_convert_error_more(type_, value):
+    with pytest.raises(ValueError, match=f"{type_} に変換できません"):
+        convert(value, type_)
+
+
+def test_convert_unknown_type():
+    with pytest.raises(ValueError, match="未知の型"):
+        convert("x", "money")
+
+
+def test_custom_boolean_values():
+    assert convert("済", "boolean", ["済"], ["未"]) is True
+    assert convert("未", "boolean", ["済"], ["未"]) is False
+    with pytest.raises(ValueError):
+        convert("はい", "boolean", ["済"], ["未"])

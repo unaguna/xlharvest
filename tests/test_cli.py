@@ -163,3 +163,102 @@ def test_examples(tmp_path):
     assert yamada["interests"] == ["データ分析", "プレゼン"]
     assert yamada["location"] == "東京"
     assert data[2]["agree"] is False and data[2]["interests"] == []
+
+
+def test_unknown_encoding(setup, capsys):
+    tmp, cfg, d = setup
+    with pytest.raises(SystemExit) as e:
+        main(["-c", str(cfg), "--encoding", "no-such-codec", str(d)])
+    assert e.value.code == 2
+    assert "不明な文字コード" in capsys.readouterr().err
+
+
+def test_unencodable_character(setup, capsys):
+    tmp, cfg, d = setup
+    build_book(d / "4.xlsx", {"S": {"A1": "髙橋😀"}})
+    out = tmp / "a.csv"
+    assert main(["-c", str(cfg), "-o", str(out), "--encoding", "cp932", str(d / "4.xlsx")]) == 2
+    assert "文字コード cp932 で表せない文字があります" in capsys.readouterr().err
+    assert not out.exists()
+
+
+def test_cp932_output(setup):
+    tmp, cfg, d = setup
+    out = tmp / "a.csv"
+    assert main(["-c", str(cfg), "-o", str(out), "--encoding", "cp932", str(d / "a")]) == 0
+    assert "山田" in out.read_bytes().decode("cp932")
+
+
+def test_unwritable_output(setup, capsys):
+    tmp, cfg, d = setup
+    assert main(["-c", str(cfg), "-o", str(tmp / "no_dir" / "a.csv"), str(d)]) == 2
+    assert "出力ファイルに書き込めません" in capsys.readouterr().err
+
+
+def test_missing_config_file(setup, capsys):
+    tmp, cfg, d = setup
+    assert main(["-c", str(tmp / "nothing.yaml"), str(d)]) == 2
+    assert "設定ファイルを読めません" in capsys.readouterr().err
+
+
+def test_no_target_files(setup, capsys):
+    tmp, cfg, d = setup
+    empty = tmp / "empty"
+    empty.mkdir()
+    (empty / "~$lock.xlsx").write_bytes(b"")
+    assert main(["-c", str(cfg), str(empty)]) == 1
+    assert "対象のファイルがありません" in capsys.readouterr().err
+
+
+def test_wildcard_without_match(setup, capsys):
+    tmp, cfg, d = setup
+    out = tmp / "a.json"
+    assert main(["-c", str(cfg), "-o", str(out), str(d / "*.nothing"), str(d / "a")]) == 1
+    assert "*.nothing: 一致するファイルがありません" in capsys.readouterr().err
+    assert len(json.loads(out.read_text(encoding="utf-8"))) == 1
+
+
+def test_wildcard_excludes_lock_files(setup):
+    tmp, cfg, d = setup
+    out = tmp / "a.json"
+    assert main(["-c", str(cfg), "-o", str(out), str(d / "*")]) == 0
+    assert [r["name"] for r in json.loads(out.read_text(encoding="utf-8"))] == ["鈴木"]
+
+
+def test_explicit_format_overrides_extension(setup):
+    tmp, cfg, d = setup
+    out = tmp / "answers.csv"
+    assert main(["-c", str(cfg), "-o", str(out), "-f", "json", str(d / "a")]) == 0
+    # BOM なしの JSON になる
+    assert json.loads(out.read_text(encoding="utf-8"))[0]["name"] == "山田"
+
+
+def test_json_to_stdout(setup, capsysbinary):
+    tmp, cfg, d = setup
+    assert main(["-c", str(cfg), "-f", "json", str(d / "a")]) == 0
+    out = capsysbinary.readouterr().out
+    assert not out.startswith(b"\xef\xbb\xbf")
+    assert json.loads(out.decode("utf-8"))[0]["tags"] == ["x", "y"]
+
+
+def test_custom_list_separator(setup):
+    tmp, cfg, d = setup
+    cfg.write_text(CONFIG.replace("version: 1\n", "version: 1\nlist_separator: \" / \"\n"), encoding="utf-8")
+    out = tmp / "a.csv"
+    assert main(["-c", str(cfg), "-o", str(out), str(d / "a")]) == 0
+    assert out.read_text(encoding="utf-8-sig").splitlines()[1].endswith(",x / y")
+
+
+def test_check_all_ok(setup, capsys):
+    tmp, cfg, d = setup
+    assert main(["-c", str(cfg), "--check", str(d)]) == 0
+    assert "3 件中 OK 3 件、エラー 0 件" in capsys.readouterr().out
+
+
+def test_run_as_module():
+    import subprocess
+    import sys
+
+    r = subprocess.run([sys.executable, "-m", "xlharvest", "--version"], capture_output=True, text=True)
+    assert r.returncode == 0
+    assert r.stdout.startswith("xlharvest ")

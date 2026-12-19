@@ -165,3 +165,118 @@ def test_broken_file(tmp_path):
     r = run({"fields": [{"name": "a", "cell": "A1"}]}, p)
     assert r.errors[0][0] is None
     assert "Excel ファイルとして開けません" in r.errors[0][1]
+
+
+def _set_cached_value(path, cell_ref, formula, cached):
+    """openpyxl は数式の計算結果を保存しないので、Excel が保存したのと同じ形に書き換える。"""
+    import zipfile
+    with zipfile.ZipFile(path) as z:
+        files = {n: z.read(n) for n in z.namelist()}
+    name = "xl/worksheets/sheet1.xml"
+    xml = files[name].decode("utf-8")
+    old = f'<c r="{cell_ref}"><f>{formula}</f><v></v></c>'
+    assert old in xml
+    files[name] = xml.replace(old, f'<c r="{cell_ref}"><f>{formula}</f><v>{cached}</v></c>').encode("utf-8")
+    with zipfile.ZipFile(path, "w") as z:
+        for n, b in files.items():
+            z.writestr(n, b)
+
+
+def test_formula_reads_cached_value(book):
+    p = book({"S": {"A1": 2, "A2": "=A1*3"}})
+    _set_cached_value(p, "A2", "A1*3", 6)
+    assert one({"cell": "A2", "type": "integer"}, p) == 6
+
+
+def test_formula_without_cached_value_is_empty(book):
+    # Excel で一度も保存されていないファイルの数式セルは計算結果を持たない
+    p = book({"S": {"A1": "=1+1"}})
+    assert one({"cell": "A1"}, p) is None
+    r = one({"cell": "A1", "required": True}, p)
+    assert r.errors == [("v", "必須項目が空欄です")]
+
+
+def test_sheet_number_out_of_range(book):
+    p = book({"一枚目": {"A1": "x"}})
+    r = one({"cell": "A1"}, p, sheet=1)
+    assert "シート番号 1 がありません（シートは 1 枚）" in r.errors[0][1]
+
+
+def test_chartsheet_is_not_a_worksheet(tmp_path):
+    from openpyxl import Workbook
+    from openpyxl.chart import BarChart, Reference
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "S"
+    ws["A1"] = 1
+    chart = BarChart()
+    chart.add_data(Reference(ws, min_col=1, min_row=1, max_row=1))
+    wb.create_chartsheet("グラフ").add_chart(chart)
+    wb.active = 1
+    p = tmp_path / "chart.xlsx"
+    wb.save(p)
+    r = one({"cell": "A1"}, p)
+    assert "シート 'グラフ' はワークシートではありません" in r.errors[0][1]
+    r = one({"cell": "A1"}, p, sheet="グラフ")
+    assert "ワークシートではありません" in r.errors[0][1]
+    # 番号はワークシートだけを数える
+    assert one({"cell": "A1"}, p, sheet=0) == "1"
+
+
+def test_defined_name_scopes_and_errors(tmp_path):
+    from openpyxl import Workbook
+    from openpyxl.workbook.defined_name import DefinedName
+
+    wb = Workbook()
+    s = wb.active
+    s.title = "S"
+    t = wb.create_sheet("T")
+    s["C3"] = "S のローカル"
+    t["B2"] = "T の値"
+    s.defined_names["ローカル"] = DefinedName("ローカル", attr_text="'S'!$C$3")
+    t.defined_names["Tのローカル"] = DefinedName("Tのローカル", attr_text="'T'!$B$2")
+    wb.defined_names["別シート"] = DefinedName("別シート", attr_text="'T'!$B$2")
+    wb.defined_names["定数"] = DefinedName("定数", attr_text="42")
+    wb.defined_names["消えたシート"] = DefinedName("消えたシート", attr_text="'Nope'!$A$1")
+    p = tmp_path / "names.xlsx"
+    wb.save(p)
+
+    assert one({"cell": {"defined_name": "ローカル"}}, p) == "S のローカル"
+    # ブック全体の名前が別シートを指していれば、そのシートから読む
+    assert one({"cell": {"defined_name": "別シート"}}, p) == "T の値"
+    # 読んでいるシート以外のシートの名前も見つける
+    assert one({"cell": {"defined_name": "Tのローカル"}}, p) == "T の値"
+    r = one({"cell": {"defined_name": "定数"}}, p)
+    assert "名前の定義 '定数' はセルを指していません（42）" in r.errors[0][1]
+    r = one({"cell": {"defined_name": "消えたシート"}}, p)
+    assert "参照先シート 'Nope' がありません" in r.errors[0][1]
+
+
+def test_range_and_size_over_merged_and_multiple_columns(book):
+    p = book({"S": {"A1": "結合", "A2": "x", "B2": "y"}}, merges={"S": ["A1:B1"]})
+    # 行優先で並び、結合範囲の左上以外は空として除かれる
+    assert one({"cell": {"range": "A1:B2"}}, p) == ["結合", "x", "y"]
+    assert one({"cell": {"address": "A1", "size": {"rows": 2, "cols": 2}}}, p) == ["結合", "x", "y"]
+    r = one({"cell": {"address": "A1", "size": {"rows": 2}, "offset": {"row": -1}}}, p)
+    assert "範囲外" in r.errors[0][1]
+    r = one({"cell": {"range": "A1:A2", "offset": {"row": -1}}}, p)
+    assert "範囲外" in r.errors[0][1]
+
+
+def test_list_type_default_and_required(book):
+    p = book({"S": {"A1": "1", "A2": "２", "B1": "x"}})
+    assert one({"cell": {"range": "A1:A3"}, "type": "integer"}, p) == [1, 2]
+    assert one({"cell": {"range": "C1:C3"}, "type": "integer", "default": [1, "2"]}, p) == [1, 2]
+    assert one({"cell": {"range": "C1:C3"}, "default": "なし"}, p) == ["なし"]
+    assert one({"cell": {"range": "C1:C3"}, "default": None}, p) is None
+    r = one({"cell": {"range": "C1:C3"}, "required": True}, p)
+    assert r.errors == [("v", "必須項目が空欄です")]
+    r = one({"cell": {"range": "A1:B1"}, "type": "integer"}, p)
+    assert r.errors == [("v", "integer に変換できません: 'x'")]
+
+
+def test_extract_result_is_stripped(book):
+    p = book({"S": {"A1": "氏名: 山田 ／"}})
+    assert one({"cell": "A1", "extract": {"match": r":(.*)／"}}, p) == "山田"
+    assert one({"cell": "A1", "extract": {"match": r":(.*)／"}, "strip": False}, p) == " 山田 "

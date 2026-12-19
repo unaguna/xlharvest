@@ -104,3 +104,88 @@ def test_load_yaml(tmp_path):
     p.write_text("fields: [\n", encoding="utf-8")
     with pytest.raises(ConfigError, match="YAML"):
         load_config(p)
+
+
+def _f(**kw):
+    return {"fields": [{"name": "a", **kw}]}
+
+
+@pytest.mark.parametrize("data, where, expected", [
+    # 最上位
+    ({"sheet": True, **_f(cell="A1")}, "sheet", "シート名（文字列）か 0 始まりの番号"),
+    ({"sheet": -1, **_f(cell="A1")}, "sheet", "0 以上"),
+    ({"sheet": "", **_f(cell="A1")}, "sheet", "シート名が空"),
+    ({"source_field": "", **_f(cell="A1")}, "source_field", "文字列か null"),
+    ({"source_field": 1, **_f(cell="A1")}, "source_field", "文字列か null"),
+    ({"list_separator": 1, **_f(cell="A1")}, "list_separator", "文字列を指定"),
+    ({"fields": {"name": "a"}}, "fields", "リストで指定"),
+    ({"fields": ["a"]}, "fields[0]", "マッピング"),
+    ({"fields": [{"cell": "A1"}]}, "fields[0]", "name を文字列で"),
+    ({"fields": [{"name": 1, "cell": "A1"}]}, "fields[0]", "name を文字列で"),
+    # cell
+    (_f(cell=3), "fields[0] (a).cell", "セル番地（例 C3）か"),
+    (_f(cell={"offset": {"row": 1}}), "fields[0] (a).cell", "位置"),
+    (_f(cell={"address": 3}), "fields[0] (a).cell.address", "文字列で"),
+    (_f(cell={"address": "A0"}), "fields[0] (a).cell.address", "セル番地として読めません"),
+    (_f(cell={"address": "XFE1"}), "fields[0] (a).cell.address", "範囲外"),
+    (_f(cell={"defined_name": ""}), "fields[0] (a).cell.defined_name", "名前を文字列で"),
+    (_f(cell={"range": 3}), "fields[0] (a).cell.range", "文字列で"),
+    (_f(cell={"range": "A1:B2:C3"}), "fields[0] (a).cell.range", "セル範囲として読めません"),
+    (_f(cell={"address": "A1", "offset": 1}), "fields[0] (a).cell.offset", "{row: 下へ, col: 右へ}"),
+    (_f(cell={"address": "A1", "offset": {"row": 1.5}}), "fields[0] (a).cell.offset", "整数"),
+    (_f(cell={"address": "A1", "offset": {"row": True}}), "fields[0] (a).cell.offset", "整数"),
+    (_f(cell={"address": "A1", "offset": {"down": 1}}), "fields[0] (a).cell.offset", "'down'"),
+    (_f(cell={"address": "A1", "offset_from": "middle"}), "fields[0] (a).cell.offset_from", "start か end"),
+    (_f(cell={"range": "A1:A2", "size": {"rows": 2}}), "fields[0] (a).cell.size", "range とは一緒に使えません"),
+    (_f(cell={"address": "A1", "size": 2}), "fields[0] (a).cell.size", "{rows: 行数, cols: 列数}"),
+    (_f(cell={"address": "A1", "size": {"cols": "2"}}), "fields[0] (a).cell.size", "1 以上の整数"),
+    (_f(cell={"address": "A1", "sheet": 1.5}), "fields[0] (a).cell.sheet", "シート名（文字列）か"),
+    # find / パターン
+    (_f(cell={"find": "所属"}), "fields[0] (a).cell.find", "{match: 正規表現} か {text: 文字列}"),
+    (_f(cell={"find": {"text": "x", "within": 1}}), "fields[0] (a).cell.find.within", "文字列で"),
+    (_f(cell={"find": {"text": "x", "within": "A1:"}}), "fields[0] (a).cell.find.within", "読めません"),
+    (_f(cell={"find": {"text": "x", "nth": True}}), "fields[0] (a).cell.find.nth", "1 以上の整数"),
+    (_f(cell={"find": {"text": "x", "group": 1}}), "fields[0] (a).cell.find", "'group'"),
+    (_f(cell={"find": {"text": ""}}), "fields[0] (a).cell.find.text", "空でない文字列"),
+    (_f(cell={"find": {"match": 1}}), "fields[0] (a).cell.find.match", "空でない文字列"),
+    (_f(cell={"find": {}}), "fields[0] (a).cell.find", "どちらか一方"),
+    (_f(cell="A1", extract={"match": "x", "full": "yes"}), "fields[0] (a).extract.full", "true か false"),
+    (_f(cell="A1", extract={"match": "(x)", "group": 1.5}), "fields[0] (a).extract.group", "番号か名前"),
+    (_f(cell="A1", extract={"match": "(x)", "group": -1}), "fields[0] (a).extract.group", "グループ -1"),
+    # その他の項目
+    (_f(cell="A1", strip="no"), "fields[0] (a).strip", "true か false"),
+    (_f(cell="A1", type="boolean", true_values="はい"), "fields[0] (a).true_values", "リスト"),
+    (_f(cell="A1", type="boolean", false_values=["はい"]), "fields[0] (a)", "両方に入っている値"),
+    (_f(cell="A1", default=["x"]), "fields[0] (a).default", "range / size を使うフィールドにだけ"),
+    (_f(cell={"range": "A1:A2"}, type="integer", default=[1, "x"]), "fields[0] (a).default", "integer に変換できません"),
+])
+def test_error_details(data, where, expected):
+    msg = errors_of(data)
+    line = next((l for l in msg.splitlines() if l.startswith(where + ": ")), None)
+    assert line is not None, msg
+    assert expected in line, msg
+
+
+def test_valid_variants():
+    c = parse_config({
+        "sheet": 0, "source_field": "file", "list_separator": " / ",
+        "fields": [
+            {"name": "a", "cell": "$c$3"},
+            {"name": "b", "cell": {"range": "B5:A1"}},
+            {"name": "c", "cell": {"defined_name": "回答"}, "type": "boolean",
+             "true_values": ["はい"], "false_values": ["いいえ", ""], "default": "はい"},
+            {"name": "d", "file": "path", "extract": {"match": "(?P<id>\\d+)", "group": "id"}},
+            {"name": "e", "cell": "A1", "default": None},
+        ],
+    })
+    assert c.sheet == 0 and c.list_separator == " / "
+    assert c.columns == ["file", "a", "b", "c", "d", "e"]
+    assert c.fields[0].source.address == (3, 3)
+    assert c.fields[1].source.range == (1, 1, 5, 2)  # 逆向きでも正規化
+    assert c.fields[2].default is True
+    assert c.fields[4].has_default and c.fields[4].default is None
+
+
+def test_load_missing_file(tmp_path):
+    with pytest.raises(ConfigError, match="設定ファイルを読めません"):
+        load_config(tmp_path / "nothing.yaml")
