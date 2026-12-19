@@ -265,8 +265,33 @@ def test_chartsheet_is_not_a_worksheet(tmp_path):
     wb.save(p)
     r = one({"cell": "A1"}, p, sheet="グラフ")
     assert "ワークシートではありません" in r.errors[0][1]
-    # 番号はワークシートだけを数える
+    # 番号はタブの並び（グラフシートも含む）で数える
     assert one({"cell": "A1"}, p, sheet=0) == "1"
+    r = one({"cell": "A1"}, p, sheet=1)
+    assert "シート番号 1（'グラフ'） はワークシートではありません" in r.errors[0][1]
+
+
+def test_sheet_number_counts_chartsheets_in_tab_order(tmp_path):
+    from openpyxl import Workbook
+    from openpyxl.chart import BarChart, Reference
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "表紙"
+    ws["A1"] = "表紙"
+    answer = wb.create_sheet("回答")
+    answer["A1"] = "回答"
+    chart = BarChart()
+    chart.add_data(Reference(ws, min_col=1, min_row=1, max_row=1))
+    # タブの並び: グラフ, 表紙, 回答
+    wb.create_chartsheet("グラフ", 0).add_chart(chart)
+    wb.active = 1
+    p = tmp_path / "chart_first.xlsx"
+    wb.save(p)
+    assert one({"cell": "A1"}, p, sheet=1) == "表紙"
+    assert one({"cell": "A1"}, p, sheet=2) == "回答"
+    r = one({"cell": "A1"}, p, sheet=3)
+    assert "シート番号 3 がありません（シートは 3 枚）" in r.errors[0][1]
 
 
 def test_defined_name_scopes_and_errors(tmp_path):
