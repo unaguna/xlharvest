@@ -1,0 +1,133 @@
+# xlharvest
+
+Excel で作った回答用紙を複数人に配って回収したあと、各ファイルの決まったセルから回答を抜き出し、CSV または JSON（list of objects）にまとめるコマンドラインツールです。どのセルをどのフィールドとして扱うかは YAML の設定ファイルで指定するので、別の回答用紙にも使い回せます。
+
+- 1 ファイル = 1 レコード（1 回答者 = 出力の 1 行 / 1 オブジェクト）
+- 対象は `.xlsx` / `.xlsm`（旧形式の `.xls` とパスワード付きファイルは対象外）
+- 数式セルは Excel が保存した計算結果を読みます
+
+## インストール
+
+Python 3.9 以上が必要です。
+
+```sh
+pipx install git+https://github.com/unaguna/xlharvest
+# または
+pip install git+https://github.com/unaguna/xlharvest
+```
+
+## 使い方
+
+```sh
+xlharvest -c form.yaml -o answers.csv collected/*.xlsx
+xlharvest -c form.yaml -o answers.json collected/
+xlharvest -c form.yaml --check collected/      # 出力せず、記入漏れなどの検証だけ
+```
+
+| オプション | 説明 |
+| --- | --- |
+| `-c, --config` | 設定ファイル（必須） |
+| `-o, --output` | 出力先。省略時は標準出力 |
+| `-f, --format` | `csv` / `json`。省略時は出力ファイルの拡張子から判定（標準出力なら csv） |
+| 位置引数 | 入力ファイルまたはディレクトリ（複数可）。ディレクトリはサブフォルダも含めて中の `.xlsx` / `.xlsm` を対象にし、`~$` で始まる一時ファイルは除外。`*` などのワイルドカードは Windows のコマンドプロンプトでも使えます |
+| `--on-error` | `skip`（既定: 問題のあるファイルを飛ばして続行し、標準エラーに理由を表示）/ `fail`（最初のエラーで停止し、何も出力しない） |
+| `--check` | 出力せずに、各ファイルの検証結果（OK / NG と理由）だけを表示 |
+| `--encoding` | 出力の文字コード。既定は CSV ファイルなら `utf-8-sig`（BOM 付きで Excel でも文字化けしない）、JSON と標準出力は `utf-8` |
+
+終了コードは、すべて成功なら 0、エラーのあるファイルがあれば 1、設定ファイルや引数の誤りなら 2 です。
+
+## 設定ファイル
+
+[examples/form.yaml](examples/form.yaml) が、[examples/collected/](examples/collected/) のサンプル回答用紙に対応した例です。
+
+```sh
+xlharvest -c examples/form.yaml -f json examples/collected
+```
+
+```yaml
+version: 1
+sheet: 回答用紙          # 既定のシート。シート名 or 0 始まりの番号。省略時はアクティブシート
+source_field: _file      # 元ファイルのパスを入れるフィールド名（既定 _file）。null で出力しない
+list_separator: "; "     # CSV でリスト値をつなぐ区切り（既定 "; "）
+
+fields:
+  - name: name           # 出力のキー名 / CSV の列名
+    cell: C3             # 番地だけなら短縮形で書ける
+    required: true       # 空欄ならそのファイルをエラーにする
+
+  - name: department
+    cell:
+      find: {match: "^所属"}   # 中身が正規表現に一致するセルの
+      offset: {col: 2}         # 2 つ右
+
+  - name: employee_id    # collected/営業部/12345_山田太郎.xlsx → 12345
+    file: stem
+    extract: {match: "^(\\d{5})_"}
+```
+
+フィールドは「取得元（`cell` か `file`）」→「加工（`extract`）」→「型変換（`type`）」の順に処理します。
+
+### フィールドの項目
+
+| 項目 | 説明 |
+| --- | --- |
+| `name` | 出力上のキー名（必須、重複不可） |
+| `cell` / `file` | 取得元。どちらか 1 つ（下記） |
+| `extract` | 取得した値の一部をパターンで切り出す |
+| `type` | `string`（既定）/ `integer` / `number` / `boolean` / `date` / `datetime` |
+| `required` | `true` なら空欄をエラーにする（既定 `false`） |
+| `default` | 空欄のときに入れる値 |
+| `strip` | 前後の空白を除去する（既定 `true`） |
+| `true_values` / `false_values` | `boolean` の判定に使う値。`""` を入れると空欄もその値として扱う |
+
+### セルから取得（`cell`）
+
+位置の決め方をどれか 1 つと、必要なら補助の項目を書きます。
+
+| キー | 種類 | 意味 |
+| --- | --- | --- |
+| `address` | 位置 | セル番地 |
+| `defined_name` | 位置 | Excel の「名前の定義」が指すセル（範囲ならその左上） |
+| `find` | 位置 | 中身がパターンに一致するセル。`within`（検索範囲）と `nth`（何番目の一致を使うか）も書ける。`nth` を省略して一致が 0 件や複数件ならエラー |
+| `range` | 位置 | 範囲。値は空セルを除いたリスト |
+| `offset` | 補助 | 位置からのずらし量 `{row: 下へ, col: 右へ}`。負数で上・左 |
+| `offset_from` | 補助 | 位置が結合セルのとき、`start`（既定: 左上）と `end`（右下）のどちらから数えるか |
+| `size` | 補助 | 位置から範囲で取るとき `{rows: 5, cols: 1}`。値はリスト |
+| `sheet` | 補助 | このフィールドだけ別シートから読む |
+
+結合セルの一部を指したときは、結合範囲の左上の値を読みます。
+
+### ファイルから取得（`file`）
+
+| 値 | 例（`collected/営業部/12345_山田太郎.xlsx` を `collected` で指定） |
+| --- | --- |
+| `stem` | `12345_山田太郎` |
+| `name` | `12345_山田太郎.xlsx` |
+| `parent` | `営業部` |
+| `path` | `営業部/12345_山田太郎.xlsx`（入力として指定した位置からの相対パス） |
+
+### パターン（`find` と `extract` で共通）
+
+| キー | 意味 |
+| --- | --- |
+| `match` | 正規表現（部分一致。全体一致にしたいときは `^…$` か `full: true`） |
+| `text` | 文字列。正規表現の記号を特別扱いせず、書いたとおりに照合する |
+| `full` | `true` なら値全体と一致するものだけ（既定 `false`） |
+| `group` | `extract` のみ。使うキャプチャグループの番号か名前。省略時はグループがあればグループ 1、なければ一致部分全体 |
+
+`extract` が一致しなければ空欄として扱います。
+
+## 出力
+
+- フィールドの順は設定ファイルの `fields` の順（先頭に `source_field`）
+- 空欄は JSON で `null`、CSV で空文字。日付は ISO 形式（`2026-04-01`）
+- リスト値（`range` / `size`）は JSON で配列、CSV で `list_separator` 区切り
+- boolean は JSON で `true` / `false`、CSV で `true` / `false`
+
+## 開発
+
+```sh
+pip install -e ".[test]"
+pytest
+python examples/make_samples.py   # サンプル回答用紙を作り直す
+```

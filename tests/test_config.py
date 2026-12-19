@@ -1,0 +1,106 @@
+import pytest
+
+from xlharvest.config import CellSource, FileSource, load_config, parse_config
+from xlharvest.errors import ConfigError
+
+
+def errors_of(data):
+    with pytest.raises(ConfigError) as e:
+        parse_config(data)
+    return "\n".join(e.value.errors)
+
+
+def test_minimal():
+    c = parse_config({"fields": [{"name": "a", "cell": "C3"}]})
+    assert c.source_field == "_file"
+    assert c.columns == ["_file", "a"]
+    f = c.fields[0]
+    assert f.source == CellSource(address=(3, 3))
+    assert f.type == "string" and f.required is False and f.strip is True
+
+
+def test_source_field_null():
+    c = parse_config({"source_field": None, "fields": [{"name": "a", "file": "stem"}]})
+    assert c.columns == ["a"]
+    assert c.fields[0].source == FileSource("stem")
+
+
+def test_cell_mapping():
+    c = parse_config({"fields": [{"name": "a", "cell": {
+        "find": {"match": "^所属", "within": "A1:H30", "nth": 2},
+        "offset": {"col": 2}, "offset_from": "end", "size": {"rows": 3}, "sheet": "別紙",
+    }}]})
+    src = c.fields[0].source
+    assert src.find.within == (1, 1, 30, 8)
+    assert src.find.nth == 2
+    assert src.offset == (0, 2)
+    assert src.offset_from == "end"
+    assert src.size == (3, 1)
+    assert src.sheet == "別紙"
+    assert c.fields[0].is_list
+
+
+def test_reports_all_errors_at_once():
+    msg = errors_of({
+        "fields": [
+            {"name": "a", "cell": "ZZZZ1"},
+            {"name": "a", "file": "stem"},
+            {"name": "b"},
+            {"name": "c", "cell": "A1", "file": "stem"},
+            {"name": "d", "cell": "A1", "type": "int"},
+            {"name": "e", "cell": {"find": {"match": "("}}},
+            {"name": "f", "cell": {"address": "A1", "range": "A1:A2"}},
+            {"name": "g", "cell": "A1", "colour": "red"},
+        ]
+    })
+    assert "fields[0] (a).cell" in msg
+    assert "'a' が重複" in msg
+    assert "fields[2] (b)" in msg and "取得元" in msg
+    assert "fields[3] (c)" in msg
+    assert "'int' は使えません" in msg
+    assert "正規表現として読めません" in msg
+    assert "fields[6] (f).cell" in msg and "位置" in msg
+    assert "'colour'" in msg
+
+
+@pytest.mark.parametrize("data, expected", [
+    ({"fields": []}, "fields"),
+    ([], "最上位"),
+    ({"version": 2, "fields": [{"name": "a", "cell": "A1"}]}, "バージョン"),
+    ({"fields": [{"name": "a", "cell": "A1:B2"}]}, "range"),
+    ({"fields": [{"name": "a", "file": "dir"}]}, "stem"),
+    ({"fields": [{"name": "a", "cell": "A1", "extract": {"match": "x", "text": "y"}}]}, "どちらか一方"),
+    ({"fields": [{"name": "a", "cell": "A1", "extract": {"match": "(x)", "group": 2}}]}, "グループ 2"),
+    ({"fields": [{"name": "a", "cell": "A1", "extract": {"match": "(x)", "group": "g"}}]}, "'g'"),
+    ({"fields": [{"name": "a", "cell": "A1", "true_values": ["y"]}]}, "boolean のときだけ"),
+    ({"fields": [{"name": "a", "cell": "A1", "type": "integer", "default": "abc"}]}, "integer に変換できません"),
+    ({"fields": [{"name": "a", "cell": "A1", "required": "yes"}]}, "true か false"),
+    ({"fields": [{"name": "a", "cell": {"range": "A1:A3", "offset_from": "end"}}]}, "range とは一緒に使えません"),
+    ({"fields": [{"name": "a", "cell": {"find": {"text": "x", "nth": 0}}}]}, "nth"),
+    ({"fields": [{"name": "a", "cell": {"address": "A1", "size": {"rows": 0}}}]}, "size"),
+    ({"source_field": "a", "fields": [{"name": "a", "cell": "A1"}]}, "重複"),
+    ({"tables": [], "fields": [{"name": "a", "cell": "A1"}]}, "v1 では未対応"),
+])
+def test_errors(data, expected):
+    assert expected in errors_of(data)
+
+
+def test_default_is_converted():
+    c = parse_config({"fields": [{"name": "a", "cell": "A1", "type": "integer", "default": "12"}]})
+    assert c.fields[0].default == 12 and c.fields[0].has_default
+
+
+def test_boolean_values_are_stringified():
+    # YAML の yes は True と読まれる
+    c = parse_config({"fields": [{"name": "a", "cell": "A1", "type": "boolean",
+                                  "true_values": [True, 1], "false_values": [""]}]})
+    assert c.fields[0].true_values == ["TRUE", "1"]
+
+
+def test_load_yaml(tmp_path):
+    p = tmp_path / "c.yaml"
+    p.write_text("version: 1\nfields:\n  - name: a\n    cell: C3\n", encoding="utf-8-sig")
+    assert load_config(p).fields[0].name == "a"
+    p.write_text("fields: [\n", encoding="utf-8")
+    with pytest.raises(ConfigError, match="YAML"):
+        load_config(p)
