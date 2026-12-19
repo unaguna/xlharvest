@@ -33,6 +33,10 @@ def setup(tmp_path):
     build_book(d / "b" / "2.xlsx", {"S": {"A1": "佐藤", "A2": "40"}})
     build_book(d / "3.xlsm", {"S": {"A1": "鈴木"}})
     (d / "~$1.xlsx").write_bytes(b"lock file")
+    (d / "._3.xlsm").write_bytes(b"resource fork")
+    (d / "__MACOSX" / "a").mkdir(parents=True)
+    (d / "__MACOSX" / "a" / "._1.xlsx").write_bytes(b"resource fork")
+    build_book(d / "__MACOSX" / "copy.xlsx", {"S": {"A1": "MAC"}})
     (d / "memo.txt").write_text("ignore me")
     return tmp_path, cfg, d
 
@@ -207,6 +211,9 @@ def test_no_target_files(setup, capsys):
     empty = tmp / "empty"
     empty.mkdir()
     (empty / "~$lock.xlsx").write_bytes(b"")
+    (empty / "._a.xlsx").write_bytes(b"")
+    (empty / "__MACOSX").mkdir()
+    (empty / "__MACOSX" / "b.xlsx").write_bytes(b"")
     assert main(["-c", str(cfg), str(empty)]) == 1
     assert "対象のファイルがありません" in capsys.readouterr().err
 
@@ -224,6 +231,13 @@ def test_wildcard_excludes_lock_files(setup):
     out = tmp / "a.json"
     assert main(["-c", str(cfg), "-o", str(out), str(d / "*")]) == 0
     assert [r["name"] for r in json.loads(out.read_text(encoding="utf-8"))] == ["鈴木"]
+
+
+def test_wildcard_excludes_macosx_files(setup):
+    tmp, cfg, d = setup
+    out = tmp / "a.json"
+    assert main(["-c", str(cfg), "-o", str(out), str(d / "**" / "*.xlsx")]) == 0
+    assert sorted(r["name"] for r in json.loads(out.read_text(encoding="utf-8"))) == ["佐藤", "山田"]
 
 
 def test_explicit_format_overrides_extension(setup):
