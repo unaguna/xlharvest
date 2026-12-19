@@ -7,7 +7,7 @@ name = "xlharvest"
 version = "0.1.0"
 description = "Excel の回答用紙から決まったセルの値を抜き出し、CSV / JSON にまとめるツール"
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 dependencies = [
     "openpyxl>=3.1",
     "PyYAML>=6.0",

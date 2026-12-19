@@ -8,7 +8,7 @@ Excel で作った回答用紙を複数人に配って回収したあと、各�
 
 ## インストール
 
-Python 3.9 以上が必要です。
+Python 3.10 以上が必要です。
 
 ```sh
 pipx install git+https://github.com/unaguna/xlharvest
