@@ -213,6 +213,12 @@ class _Parser:
                 f = self.parse_field(i, raw)
                 if f is not None:
                     fields.append(f)
+                    if data.get("sheet") is None and isinstance(f.source, CellSource) and f.source.sheet is None:
+                        # 省略時にアクティブシートを読むと、回答者が最後に開いていたタブで結果が変わる
+                        self.err(
+                            f"fields[{i}] ({f.name}).cell",
+                            "読むシートが決まりません。最上位の sheet か、このフィールドの cell.sheet を指定してください",
+                        )
 
         return Config(fields=fields, sheet=sheet, source_field=source_field, list_separator=list_separator)
 
@@ -428,6 +434,8 @@ class _Parser:
 
         if "sheet" in value:
             kwargs["sheet"] = self.parse_sheet(f"{where}.sheet", value["sheet"])
+            if value["sheet"] is not None and kwargs["sheet"] is None:
+                ok = False
 
         return CellSource(**kwargs) if ok else None
 

@@ -11,6 +11,7 @@ EXAMPLES = Path(__file__).resolve().parent.parent / "examples"
 
 CONFIG = """\
 version: 1
+sheet: 0
 fields:
   - name: name
     cell: A1
