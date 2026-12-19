@@ -15,6 +15,7 @@ from .errors import ConfigError
 
 FILE_PARTS = ("stem", "name", "parent", "path")
 SOURCE_KEYS = ("cell", "file")
+ON_NO_MATCH = ("empty", "error")
 LOCATOR_KEYS = ("address", "defined_name", "find", "range")
 
 MAX_ROW = 1048576
@@ -105,6 +106,7 @@ class FieldDef:
     name: str
     source: Union[CellSource, FileSource]
     extract: Optional[Pattern] = None
+    on_no_match: str = "empty"
     type: str = "string"
     required: bool = False
     default: Any = None
@@ -267,8 +269,17 @@ class _Parser:
             raise RuntimeError(f"取得元 {sources[0]!r} の読み込みが実装されていません")
 
         extract = None
+        on_no_match = "empty"
         if "extract" in raw:
-            extract = self.parse_pattern(f"{where}.extract", raw["extract"], allow_group=True)
+            extract = self.parse_pattern(
+                f"{where}.extract", raw["extract"], allow_group=True, extra_keys=("on_no_match",)
+            )
+            if isinstance(raw["extract"], dict) and "on_no_match" in raw["extract"]:
+                value = raw["extract"]["on_no_match"]
+                if value in ON_NO_MATCH:
+                    on_no_match = value
+                else:
+                    self.err(f"{where}.extract.on_no_match", f"{' / '.join(ON_NO_MATCH)} のどれかを指定してください")
 
         type_ = raw.get("type", "string")
         if type_ not in conv.TYPES:
@@ -304,6 +315,8 @@ class _Parser:
         if required:
             if "default" in raw:
                 self.err(where, "required: true と default は一緒に使えません")
+            if on_no_match == "empty" and isinstance(raw.get("extract"), dict) and "on_no_match" in raw["extract"]:
+                self.err(where, "required: true と extract.on_no_match: empty は一緒に使えません")
             blank_keys = [k for k, v in (("true_values", true_values), ("false_values", false_values)) if "" in v]
             if type_ == "boolean" and blank_keys:
                 self.err(
@@ -315,7 +328,7 @@ class _Parser:
             return None
 
         f = FieldDef(
-            name=name, source=source, extract=extract, type=type_, required=required,
+            name=name, source=source, extract=extract, on_no_match=on_no_match, type=type_, required=required,
             strip=strip, true_values=true_values, false_values=false_values,
         )
         if "default" in raw:

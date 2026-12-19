@@ -172,6 +172,9 @@ def _f(**kw):
     (_f(cell="A1", extract={"match": "x", "full": "yes"}), "fields[0] (a).extract.full", "true か false"),
     (_f(cell="A1", extract={"match": "(x)", "group": 1.5}), "fields[0] (a).extract.group", "番号か名前"),
     (_f(cell="A1", extract={"match": "(x)", "group": -1}), "fields[0] (a).extract.group", "グループ -1"),
+    (_f(cell="A1", extract={"match": "x", "on_no_match": "skip"}), "fields[0] (a).extract.on_no_match", "empty / error"),
+    (_f(cell="A1", extract={"match": "x", "on_no_match": "empty"}, required=True), "fields[0] (a)", "on_no_match: empty"),
+    (_f(cell={"find": {"text": "x", "on_no_match": "error"}}), "fields[0] (a).cell.find", "'on_no_match'"),
     # その他の項目
     (_f(cell="A1", strip="no"), "fields[0] (a).strip", "true か false"),
     (_f(cell="A1", type="boolean", true_values="はい"), "fields[0] (a).true_values", "リスト"),

@@ -65,7 +65,10 @@ def _prepare(f: FieldDef, value: Any) -> Any:
     if f.strip and isinstance(value, str):
         value = value.strip()
     if f.extract is not None and not conv.is_empty(value):
-        value = f.extract.extract(conv.to_text(value))
+        text = conv.to_text(value)
+        value = f.extract.extract(text)
+        if value is None and (f.required or f.on_no_match == "error"):
+            raise HarvestError(f"パターンに一致しません: {text!r}")
         if f.strip and isinstance(value, str):
             value = value.strip()
     return value
