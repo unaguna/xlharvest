@@ -76,7 +76,7 @@ fields:
 | `cell` / `file` | 取得元。どちらか 1 つ（下記） |
 | `extract` | 取得した値の一部をパターンで切り出す |
 | `type` | `string`（既定）/ `integer` / `number` / `boolean` / `date` / `datetime` |
-| `required` | `true` なら空欄をエラーにする（既定 `false`） |
+| `required` | `true` なら空欄をエラーにする（既定 `false`）。`default` や、`true_values` / `false_values` の `""` とは一緒に使えない |
 | `default` | 空欄のときに入れる値 |
 | `strip` | 前後の空白を除去する（既定 `true`） |
 | `true_values` / `false_values` | `boolean` の判定に使う値。`""` を入れると空欄もその値として扱う |

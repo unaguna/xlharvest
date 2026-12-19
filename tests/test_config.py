@@ -178,6 +178,12 @@ def _f(**kw):
     (_f(cell="A1", type="boolean", false_values=["はい"]), "fields[0] (a)", "両方に入っている値"),
     (_f(cell="A1", default=["x"]), "fields[0] (a).default", "range / size を使うフィールドにだけ"),
     (_f(cell={"range": "A1:A2"}, type="integer", default=[1, "x"]), "fields[0] (a).default", "integer に変換できません"),
+    (_f(cell="A1", required=True, default="x"), "fields[0] (a)", "required: true と default は一緒に使えません"),
+    (_f(cell="A1", required=True, default=None), "fields[0] (a)", "required: true と default は一緒に使えません"),
+    (_f(cell="A1", type="boolean", required=True, false_values=[""]),
+     "fields[0] (a)", 'false_values に "" を入れられません'),
+    (_f(cell="A1", type="boolean", required=True, true_values=["はい", ""]),
+     "fields[0] (a)", 'true_values に "" を入れられません'),
 ])
 def test_error_details(data, where, expected):
     msg = errors_of(data)
@@ -196,10 +202,12 @@ def test_valid_variants():
              "true_values": ["はい"], "false_values": ["いいえ", ""], "default": "はい"},
             {"name": "d", "file": "path", "extract": {"match": "(?P<id>\\d+)", "group": "id"}},
             {"name": "e", "cell": "A1", "default": None},
+            {"name": "f", "cell": "A1", "required": False, "default": "x"},
+            {"name": "g", "cell": "A1", "type": "boolean", "required": True, "true_values": ["はい"]},
         ],
     })
     assert c.sheet == 0 and c.list_separator == " / "
-    assert c.columns == ["file", "a", "b", "c", "d", "e"]
+    assert c.columns == ["file", "a", "b", "c", "d", "e", "f", "g"]
     assert c.fields[0].source.address == (3, 3)
     assert c.fields[1].source.range == (1, 1, 5, 2)  # 逆向きでも正規化
     assert c.fields[2].default is True

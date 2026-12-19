@@ -300,6 +300,17 @@ class _Parser:
         if type_ == "boolean" and overlap:
             self.err(where, f"true_values と false_values の両方に入っている値があります: {sorted(overlap)}")
 
+        # 空欄は default や "" の true_values / false_values が先に埋めるので、required が効かなくなる
+        if required:
+            if "default" in raw:
+                self.err(where, "required: true と default は一緒に使えません")
+            blank_keys = [k for k, v in (("true_values", true_values), ("false_values", false_values)) if "" in v]
+            if type_ == "boolean" and blank_keys:
+                self.err(
+                    where,
+                    f"required: true のときは {' / '.join(blank_keys)} に \"\" を入れられません",
+                )
+
         if name is None or source is None:
             return None
 
