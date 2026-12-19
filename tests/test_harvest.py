@@ -116,8 +116,43 @@ def test_extract(book):
     assert one({"cell": "C4", "extract": {"text": "(S01)"}}, p) == "(S01)"
     assert one({"cell": "C4", "extract": {"text": "S01", "full": True}}, p) is None
     assert one({"cell": "C5", "extract": {"match": r"\d+"}, "type": "integer"}, p) == 34
+
+
+def test_extract_no_match(book):
+    # issue #6: 値はあるのにパターンに一致しないときは、空欄ではなく専用のエラーにする
+    p = book({"S": {"C4": "営業部(S01)"}})
+    no_match = ("v", "パターンに一致しません: '営業部(S01)'")
     r = one({"cell": "C4", "extract": {"match": r"\[(\w+)\]"}, "required": True}, p)
-    assert r.errors[0] == ("v", "必須項目が空欄です")
+    assert r.errors == [no_match]
+    assert one({"cell": "C4", "extract": {"match": r"\[(\w+)\]"}}, p) is None
+    assert one({"cell": "C4", "extract": {"match": r"\[(\w+)\]", "on_no_match": "empty"}}, p) is None
+    assert one({"cell": "C4", "extract": {"match": r"\[(\w+)\]"}, "default": "-"}, p) == "-"
+    r = one({"cell": "C4", "extract": {"match": r"\[(\w+)\]", "on_no_match": "error"}}, p)
+    assert r.errors == [no_match]
+    r = one({"cell": "C4", "extract": {"match": r"\[(\w+)\]", "on_no_match": "error"}, "default": "-"}, p)
+    assert r.errors == [no_match]
+    # 空欄はパターンにかけないので、これまでどおり空欄として扱う
+    assert one({"cell": "C9", "extract": {"match": r"x", "on_no_match": "error"}}, p) is None
+    r = one({"cell": "C9", "extract": {"match": r"x"}, "required": True}, p)
+    assert r.errors == [("v", "必須項目が空欄です")]
+
+
+def test_extract_no_match_in_list(book):
+    p = book({"S": {"A1": "No.1", "A2": "なし", "A3": "No.3"}})
+    assert one({"cell": {"range": "A1:A4"}, "extract": {"match": r"\d+"}}, p) == ["1", "3"]
+    r = one({"cell": {"range": "A1:A4"}, "extract": {"match": r"\d+", "on_no_match": "error"}}, p)
+    assert r.errors == [("v", "パターンに一致しません: 'なし'")]
+    r = one({"cell": {"range": "A1:A4"}, "extract": {"match": r"\d+"}, "required": True}, p)
+    assert r.errors == [("v", "パターンに一致しません: 'なし'")]
+
+
+def test_extract_no_match_in_file_name(tmp_path):
+    # issue #6 の再現例
+    from conftest import build_book
+    p = build_book(tmp_path / "a.xlsx", {"S": {}})
+    data = {"fields": [{"name": "id", "file": "stem", "extract": {"match": "^(\\d{5})_"}, "required": True}]}
+    r = run(data, p)
+    assert r.errors == [("id", "パターンに一致しません: 'a'")]
 
 
 def test_required_default_and_empty(book):
