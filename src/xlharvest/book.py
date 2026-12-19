@@ -153,9 +153,10 @@ class Book:
             row, col = src.address
         elif src.defined_name is not None:
             ws, row, col = self.resolve_name(src.defined_name, ws)
-        else:
-            assert src.find is not None
+        elif src.find is not None:
             row, col = self.find(ws, src.find)
+        else:
+            raise RuntimeError("セルの位置の決め方が実装されていません")
 
         anchor = self.merged_bounds(ws, row, col) or (row, col, row, col)
         if src.offset_from == "end":

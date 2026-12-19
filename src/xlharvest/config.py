@@ -255,8 +255,10 @@ class _Parser:
             self.err(where, f"取得元（{' / '.join(SOURCE_KEYS)}）をどれか 1 つだけ指定してください")
         elif sources[0] == "cell":
             source = self.parse_cell(f"{where}.cell", raw["cell"])
-        else:
+        elif sources[0] == "file":
             source = self.parse_file(f"{where}.file", raw["file"])
+        else:
+            raise RuntimeError(f"取得元 {sources[0]!r} の読み込みが実装されていません")
 
         extract = None
         if "extract" in raw:

@@ -48,14 +48,17 @@ def acquire(f: FieldDef, book: Book, inp: InputFile, config: Config) -> Any:
     src = f.source
     if isinstance(src, CellSource):
         return book.read(src, config.sheet)
-    assert isinstance(src, FileSource)
-    if src.part == "stem":
-        return inp.path.stem
-    if src.part == "name":
-        return inp.path.name
-    if src.part == "parent":
-        return inp.path.absolute().parent.name
-    return inp.rel
+    if isinstance(src, FileSource):
+        if src.part == "stem":
+            return inp.path.stem
+        if src.part == "name":
+            return inp.path.name
+        if src.part == "parent":
+            return inp.path.absolute().parent.name
+        if src.part == "path":
+            return inp.rel
+        raise RuntimeError(f"file: {src.part!r} の取得が実装されていません")
+    raise RuntimeError(f"取得元 {type(src).__name__} の取得が実装されていません")
 
 
 def _prepare(f: FieldDef, value: Any) -> Any:
