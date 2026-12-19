@@ -17,8 +17,9 @@ def build_book(
     sheets: Dict[str, Dict[str, object]],
     merges: Optional[Dict[str, List[str]]] = None,
     names: Optional[Dict[str, str]] = None,
+    active: int = 0,
 ) -> Path:
-    """sheets = {シート名: {セル番地: 値}} からブックを作る。最初のシートがアクティブ。"""
+    """sheets = {シート名: {セル番地: 値}} からブックを作る。active 番目のシートがアクティブ。"""
     wb = Workbook()
     wb.remove(wb.active)
     for title, cells in sheets.items():
@@ -29,7 +30,7 @@ def build_book(
             ws.merge_cells(rng)
     for name, ref in (names or {}).items():
         wb.defined_names[name] = DefinedName(name, attr_text=ref)
-    wb.active = 0
+    wb.active = active
     path.parent.mkdir(parents=True, exist_ok=True)
     wb.save(path)
     return path
@@ -44,7 +45,8 @@ def book(tmp_path: Path) -> Callable[..., Path]:
 
 
 def run(config_data: dict, path: Path, rel: Optional[str] = None):
-    config = parse_config(config_data)
+    # sheet を省略した設定は通らないので、テストでは既定で先頭のシートを読む
+    config = parse_config({"sheet": 0, **config_data})
     return harvest_file(config, InputFile(path, str(path), rel or path.name))
 
 

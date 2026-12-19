@@ -27,6 +27,14 @@ def test_sheet_selection(book):
     assert "シート 'ない' がありません" in r.errors[0][1]
 
 
+def test_active_sheet_is_not_used(book):
+    # 回答者が「表紙」を開いたまま保存しても、指定したシートを読む（issue #4）
+    p = book({"回答用紙": {"C3": "山田"}, "表紙": {"C3": "記入例"}}, active=1)
+    assert one({"cell": "C3"}, p, sheet="回答用紙") == "山田"
+    assert one({"cell": "C3"}, p, sheet=0) == "山田"
+    assert one({"cell": {"address": "C3", "sheet": "回答用紙"}}, p, sheet=None) == "山田"
+
+
 def test_defined_name(book):
     p = book({"S": {"B20": "自由記述です", "A1": "見出し", "A4": 100}},
              merges={"S": ["B20:F24"]},
@@ -220,8 +228,6 @@ def test_chartsheet_is_not_a_worksheet(tmp_path):
     wb.active = 1
     p = tmp_path / "chart.xlsx"
     wb.save(p)
-    r = one({"cell": "A1"}, p)
-    assert "シート 'グラフ' はワークシートではありません" in r.errors[0][1]
     r = one({"cell": "A1"}, p, sheet="グラフ")
     assert "ワークシートではありません" in r.errors[0][1]
     # 番号はワークシートだけを数える

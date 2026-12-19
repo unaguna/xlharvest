@@ -45,7 +45,7 @@ xlharvest -c examples/form.yaml -f json examples/collected
 
 ```yaml
 version: 1
-sheet: 回答用紙          # 既定のシート。シート名 or 0 始まりの番号。省略時はアクティブシート
+sheet: 回答用紙          # 既定のシート。シート名 or 0 始まりの番号（下記）
 source_field: _file      # 元ファイルのパスを入れるフィールド名（既定 _file）。null で出力しない
 list_separator: "; "     # CSV でリスト値をつなぐ区切り（既定 "; "）
 
@@ -63,6 +63,8 @@ fields:
     file: stem
     extract: {match: "^(\\d{5})_"}
 ```
+
+`sheet` を省略したときは、セルから読むフィールドすべてに `cell.sheet` が必要です。Excel で最後に開いていたシート（アクティブシート）は回答者ごとに変わるため、それを読むことはしません。
 
 フィールドは「取得元（`cell` か `file`）」→「加工（`extract`）」→「型変換（`type`）」の順に処理します。
 
@@ -92,7 +94,7 @@ fields:
 | `offset` | 補助 | 位置からのずらし量 `{row: 下へ, col: 右へ}`。負数で上・左 |
 | `offset_from` | 補助 | 位置が結合セルのとき、`start`（既定: 左上）と `end`（右下）のどちらから数えるか |
 | `size` | 補助 | 位置から範囲で取るとき `{rows: 5, cols: 1}`。値はリスト |
-| `sheet` | 補助 | このフィールドだけ別シートから読む |
+| `sheet` | 補助 | このフィールドだけ別シートから読む。最上位の `sheet` を省略したときは必須 |
 
 結合セルの一部を指したときは、結合範囲の左上の値を読みます。
 

@@ -11,7 +11,7 @@ def errors_of(data):
 
 
 def test_minimal():
-    c = parse_config({"fields": [{"name": "a", "cell": "C3"}]})
+    c = parse_config({"sheet": 0, "fields": [{"name": "a", "cell": "C3"}]})
     assert c.source_field == "_file"
     assert c.columns == ["_file", "a"]
     f = c.fields[0]
@@ -86,35 +86,55 @@ def test_errors(data, expected):
 
 
 def test_default_is_converted():
-    c = parse_config({"fields": [{"name": "a", "cell": "A1", "type": "integer", "default": "12"}]})
+    c = parse_config({"sheet": 0, "fields": [{"name": "a", "cell": "A1", "type": "integer", "default": "12"}]})
     assert c.fields[0].default == 12 and c.fields[0].has_default
 
 
 def test_boolean_values_are_stringified():
     # YAML の yes は True と読まれる
-    c = parse_config({"fields": [{"name": "a", "cell": "A1", "type": "boolean",
+    c = parse_config({"sheet": 0, "fields": [{"name": "a", "cell": "A1", "type": "boolean",
                                   "true_values": [True, 1], "false_values": [""]}]})
     assert c.fields[0].true_values == ["TRUE", "1"]
 
 
 def test_load_yaml(tmp_path):
     p = tmp_path / "c.yaml"
-    p.write_text("version: 1\nfields:\n  - name: a\n    cell: C3\n", encoding="utf-8-sig")
+    p.write_text("version: 1\nsheet: 0\nfields:\n  - name: a\n    cell: C3\n", encoding="utf-8-sig")
     assert load_config(p).fields[0].name == "a"
     p.write_text("fields: [\n", encoding="utf-8")
     with pytest.raises(ConfigError, match="YAML"):
         load_config(p)
 
 
+def test_sheet_required_for_cell_fields():
+    # 最上位の sheet がなければ、セルから読むフィールドごとに cell.sheet が要る（issue #4）
+    msg = errors_of({"fields": [
+        {"name": "a", "cell": "A1"},
+        {"name": "b", "cell": {"defined_name": "回答"}},
+        {"name": "c", "cell": {"address": "A1", "sheet": "別紙"}},
+        {"name": "d", "file": "stem"},
+    ]})
+    lines = msg.splitlines()
+    assert len(lines) == 2, msg
+    assert lines[0].startswith("fields[0] (a).cell: ") and "cell.sheet を指定" in lines[0]
+    assert lines[1].startswith("fields[1] (b).cell: ")
+    # 全フィールドに cell.sheet があれば、最上位の sheet はなくてよい
+    c = parse_config({"fields": [
+        {"name": "c", "cell": {"address": "A1", "sheet": 0}},
+        {"name": "d", "file": "stem"},
+    ]})
+    assert c.sheet is None and c.fields[0].source.sheet == 0
+
+
 def _f(**kw):
-    return {"fields": [{"name": "a", **kw}]}
+    return {"sheet": 0, "fields": [{"name": "a", **kw}]}
 
 
 @pytest.mark.parametrize("data, where, expected", [
     # 最上位
-    ({"sheet": True, **_f(cell="A1")}, "sheet", "シート名（文字列）か 0 始まりの番号"),
-    ({"sheet": -1, **_f(cell="A1")}, "sheet", "0 以上"),
-    ({"sheet": "", **_f(cell="A1")}, "sheet", "シート名が空"),
+    ({**_f(cell="A1"), "sheet": True}, "sheet", "シート名（文字列）か 0 始まりの番号"),
+    ({**_f(cell="A1"), "sheet": -1}, "sheet", "0 以上"),
+    ({**_f(cell="A1"), "sheet": ""}, "sheet", "シート名が空"),
     ({"source_field": "", **_f(cell="A1")}, "source_field", "文字列か null"),
     ({"source_field": 1, **_f(cell="A1")}, "source_field", "文字列か null"),
     ({"list_separator": 1, **_f(cell="A1")}, "list_separator", "文字列を指定"),
