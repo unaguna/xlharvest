@@ -3,6 +3,7 @@
 version: 1
 sheet: 回答用紙          # 既定のシート
 source_field: _file      # 元ファイルのパスを入れるフィールド
+key: employee_id         # 同じ社員番号のファイルが複数あればエラーにする
 
 fields:
   # ===== ファイルから取得 =====

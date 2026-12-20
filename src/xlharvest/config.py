@@ -16,6 +16,7 @@ from .errors import ConfigError
 FILE_PARTS = ("stem", "name", "parent", "path")
 SOURCE_KEYS = ("cell", "file")
 ON_NO_MATCH = ("empty", "error")
+ON_DUPLICATE = ("error", "warn")
 LOCATOR_KEYS = ("address", "defined_name", "find", "range")
 
 MAX_ROW = 1048576
@@ -126,6 +127,9 @@ class Config:
     sheet: SheetSpec = None
     source_field: Optional[str] = "_file"
     list_separator: str = "; "
+    key: List[str] = field(default_factory=list)
+    """回答者を識別するフィールド名（複合キーなら複数）。空なら重複を調べない。"""
+    on_duplicate: str = "error"
 
     @property
     def columns(self) -> List[str]:
@@ -179,7 +183,7 @@ class _Parser:
             self.err("tables", "明細表（tables）は v1 では未対応です")
         self.check_keys(
             "", {k: v for k, v in data.items() if k != "tables"},
-            ("version", "sheet", "source_field", "list_separator", "fields"),
+            ("version", "sheet", "source_field", "list_separator", "key", "on_duplicate", "fields"),
         )
 
         version = data.get("version", 1)
@@ -222,7 +226,40 @@ class _Parser:
                             "読むシートが決まりません。最上位の sheet か、このフィールドの cell.sheet を指定してください",
                         )
 
-        return Config(fields=fields, sheet=sheet, source_field=source_field, list_separator=list_separator)
+        key = self.parse_key(data.get("key"), fields)
+        on_duplicate = data.get("on_duplicate", "error")
+        if on_duplicate not in ON_DUPLICATE:
+            self.err("on_duplicate", f"{' / '.join(ON_DUPLICATE)} のどれかを指定してください")
+            on_duplicate = "error"
+        elif "on_duplicate" in data and not key:
+            self.err("on_duplicate", "key と一緒に指定してください")
+
+        return Config(
+            fields=fields, sheet=sheet, source_field=source_field, list_separator=list_separator,
+            key=key, on_duplicate=on_duplicate,
+        )
+
+    def parse_key(self, value: Any, fields: List[FieldDef]) -> List[str]:
+        if value is None:
+            return []
+        names = [value] if isinstance(value, str) else value
+        if not isinstance(names, list) or not names or not all(isinstance(n, str) and n for n in names):
+            self.err("key", "フィールド名か、フィールド名のリストを指定してください")
+            return []
+        if len(set(names)) != len(names):
+            self.err("key", "同じフィールド名が 2 回以上あります")
+            return []
+        by_name = {f.name: f for f in fields}
+        ok = True
+        for name in names:
+            f = by_name.get(name)
+            if f is None:
+                self.err("key", f"fields にないフィールド {name!r} は指定できません")
+                ok = False
+            elif f.is_list:
+                self.err("key", f"range / size を使うフィールド {name!r} はキーにできません")
+                ok = False
+        return names if ok else []
 
     def parse_sheet(self, where: str, value: Any) -> SheetSpec:
         if value is None:

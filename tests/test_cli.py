@@ -322,3 +322,100 @@ def test_stdout_redirected_with_explicit_encoding(setup):
         r = _run_cli(["-c", str(cfg), "--encoding", "utf-8", str(d / "a")], f)
     assert r.returncode == 0, r.stderr.decode()
     assert out.read_bytes().startswith(b"_file,")
+
+
+DUP_CONFIG = """\
+version: 1
+sheet: 0
+key: emp
+fields:
+  - name: emp
+    cell: A1
+  - name: name
+    cell: A2
+"""
+
+
+@pytest.fixture
+def dup_setup(tmp_path):
+    cfg = tmp_path / "form.yaml"
+    cfg.write_text(DUP_CONFIG, encoding="utf-8")
+    d = tmp_path / "collected"
+    build_book(d / "1.xlsx", {"S": {"A1": "12345", "A2": "山田"}})
+    build_book(d / "2.xlsx", {"S": {"A1": "23456", "A2": "佐藤"}})
+    build_book(d / "3.xlsx", {"S": {"A1": "12345", "A2": "山田（再提出）"}})
+    build_book(d / "4.xlsx", {"S": {"A2": "番号なし"}})
+    build_book(d / "5.xlsx", {"S": {"A2": "番号なし 2"}})
+    return tmp_path, cfg, d
+
+
+def _names(path):
+    return [r["name"] for r in json.loads(path.read_text(encoding="utf-8"))]
+
+
+def test_duplicate_key_is_error_by_default(dup_setup, capsys):
+    tmp, cfg, d = dup_setup
+    out = tmp / "answers.json"
+    assert main(["-c", str(cfg), "-o", str(out), str(d)]) == 1
+    # 重複したファイルはどちらも除外。キーが空欄のファイルは調べない
+    assert _names(out) == ["佐藤", "番号なし", "番号なし 2"]
+    err = capsys.readouterr().err
+    assert "エラー: キー emp=12345 が 2 件のファイルで重複しています" in err
+    assert "1.xlsx" in err and "3.xlsx" in err
+    assert "5 件中 2 件" in err
+
+
+def test_duplicate_key_fail_stops(dup_setup, capsys):
+    tmp, cfg, d = dup_setup
+    out = tmp / "answers.json"
+    assert main(["-c", str(cfg), "-o", str(out), "--on-error", "fail", str(d)]) == 1
+    assert not out.exists()
+    assert "中断しました" in capsys.readouterr().err
+
+
+def test_duplicate_key_warn(dup_setup, capsys):
+    tmp, cfg, d = dup_setup
+    out = tmp / "answers.json"
+    assert main(["-c", str(cfg), "-o", str(out), "--on-duplicate", "warn", str(d)]) == 0
+    assert len(_names(out)) == 5
+    assert "警告: キー emp=12345 が 2 件" in capsys.readouterr().err
+
+
+def test_duplicate_key_warn_in_config(dup_setup, capsys):
+    tmp, cfg, d = dup_setup
+    cfg.write_text(DUP_CONFIG + "on_duplicate: warn\n", encoding="utf-8")
+    out = tmp / "answers.json"
+    assert main(["-c", str(cfg), "-o", str(out), str(d)]) == 0
+    assert len(_names(out)) == 5
+    # コマンドラインの指定が設定ファイルより優先
+    assert main(["-c", str(cfg), "-o", str(out), "--on-duplicate", "error", str(d)]) == 1
+    assert len(_names(out)) == 3
+
+
+def test_composite_key(dup_setup):
+    tmp, cfg, d = dup_setup
+    cfg.write_text(DUP_CONFIG.replace("key: emp", "key: [emp, name]"), encoding="utf-8")
+    out = tmp / "answers.json"
+    assert main(["-c", str(cfg), "-o", str(out), str(d)]) == 0
+    assert len(_names(out)) == 5
+
+
+def test_duplicate_key_check(dup_setup, capsys):
+    tmp, cfg, d = dup_setup
+    assert main(["-c", str(cfg), "--check", str(d)]) == 1
+    out = capsys.readouterr().out
+    assert "NG  " in out and "キー emp=12345 が他のファイルと重複しています" in out
+    assert "5 件中 OK 3 件、エラー 2 件" in out
+
+    assert main(["-c", str(cfg), "--check", "--on-duplicate", "warn", str(d)]) == 0
+    out = capsys.readouterr().out
+    assert "警告: キー emp=12345 が 2 件" in out
+    assert "5 件中 OK 5 件" in out
+
+
+def test_on_duplicate_needs_key(setup, capsys):
+    tmp, cfg, d = setup
+    with pytest.raises(SystemExit) as e:
+        main(["-c", str(cfg), "--on-duplicate", "warn", str(d)])
+    assert e.value.code == 2
+    assert "key を指定" in capsys.readouterr().err
