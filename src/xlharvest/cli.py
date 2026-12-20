@@ -13,7 +13,7 @@ from typing import List, Optional, Sequence
 from . import __version__
 from .config import load_config
 from .errors import ConfigError
-from .harvest import FileResult, harvest_file
+from .harvest import FileResult, find_duplicates, harvest_file, reject_duplicates
 from .inputs import collect_inputs
 from .output import to_csv, to_json
 
@@ -37,6 +37,10 @@ def build_parser() -> argparse.ArgumentParser:
                    help="出力形式。省略時は出力ファイルの拡張子から判定（標準出力なら csv）")
     p.add_argument("--on-error", choices=["skip", "fail"], default="skip",
                    help="skip: 問題のあるファイルを飛ばして続行（既定） / fail: 最初のエラーで停止")
+    p.add_argument("--on-duplicate", choices=["error", "warn"],
+                   help="設定ファイルの key が同じ値のファイルが複数あったときの扱い。"
+                        "error: 該当ファイルをすべてエラーにする / warn: 警告だけ出してすべて出力する。"
+                        "省略時は設定ファイルの on_duplicate（既定 error）")
     p.add_argument("--check", action="store_true",
                    help="出力せずに、各ファイルの検証結果だけを表示する")
     p.add_argument("--encoding",
@@ -121,22 +125,39 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         _err("対象のファイルがありません")
         return EXIT_FILE_ERRORS
 
+    if args.on_duplicate is not None:
+        if not config.key:
+            parser.error("--on-duplicate を使うには、設定ファイルに key を指定してください")
+        config.on_duplicate = args.on_duplicate
+
     if args.check:
         return _check(config, inputs)
 
-    records = []
-    failed = 0
+    results = []
     for inp in inputs:
         result = harvest_file(config, inp)
-        if result.ok:
-            records.append(result.record)
-            continue
-        failed += 1
-        for line in _describe(result):
-            _err(f"エラー: {line}")
+        results.append(result)
+        if not result.ok:
+            for line in _describe(result):
+                _err(f"エラー: {line}")
+            if args.on_error == "fail":
+                _err("エラーがあったため中断しました（何も出力していません）")
+                return EXIT_FILE_ERRORS
+
+    duplicates = find_duplicates(config, results)
+    if config.on_duplicate == "warn":
+        for dup in duplicates:
+            _err(f"警告: {_duplicate_line(dup)}")
+    elif duplicates:
+        for dup in duplicates:
+            _err(f"エラー: {_duplicate_line(dup)}")
         if args.on_error == "fail":
             _err("エラーがあったため中断しました（何も出力していません）")
             return EXIT_FILE_ERRORS
+        reject_duplicates(duplicates)
+
+    records = [r.record for r in results if r.ok]
+    failed = len(results) - len(records)
 
     if fmt == "json":
         data = to_json(records, config.columns)
@@ -159,15 +180,28 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     return EXIT_OK
 
 
+def _duplicate_line(dup) -> str:
+    files = ", ".join(r.input.display for r in dup.results)
+    return f"キー {dup.key} が {len(dup.results)} 件のファイルで重複しています: {files}"
+
+
 def _check(config, inputs) -> int:
+    results = [harvest_file(config, inp) for inp in inputs]
+    duplicates = find_duplicates(config, results)
+    warn = config.on_duplicate == "warn"
+    if not warn:
+        reject_duplicates(duplicates)
+
     failed = 0
-    for inp in inputs:
-        result = harvest_file(config, inp)
+    for result in results:
         if result.ok:
-            print(f"OK  {inp.display}")
+            print(f"OK  {result.input.display}")
         else:
             failed += 1
             for line in _describe(result):
                 print(f"NG  {line}")
+    if warn:
+        for dup in duplicates:
+            print(f"警告: {_duplicate_line(dup)}")
     print(f"{len(inputs)} 件中 OK {len(inputs) - failed} 件、エラー {failed} 件")
     return EXIT_FILE_ERRORS if failed else EXIT_OK

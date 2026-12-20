@@ -103,3 +103,41 @@ def finalize(f: FieldDef, raw: Any) -> Any:
     if conv.is_empty(value):
         return _when_empty(f)
     return _convert(f, value)
+
+
+@dataclass
+class Duplicate:
+    key: str
+    """表示用のキー（例: "employee_id=12345"）"""
+    results: List[FileResult]
+
+
+def _key_text(names: List[str], values: Tuple[Any, ...]) -> str:
+    return ", ".join(f"{n}={conv.to_text(v)}" for n, v in zip(names, values))
+
+
+def find_duplicates(config: Config, results: List[FileResult]) -> List[Duplicate]:
+    """キーが同じ値になった成功レコードの組を、最初に現れた順に返す。
+
+    キーのどれかが空欄のレコードは、回答者を特定できないので調べない。
+    """
+    if not config.key:
+        return []
+    groups: Dict[Tuple[Any, ...], List[FileResult]] = {}
+    for r in results:
+        if not r.ok or r.record is None:
+            continue
+        values = tuple(r.record.get(n) for n in config.key)
+        if any(v is None for v in values):
+            continue
+        groups.setdefault(values, []).append(r)
+    return [Duplicate(_key_text(config.key, k), rs) for k, rs in groups.items() if len(rs) > 1]
+
+
+def reject_duplicates(duplicates: List[Duplicate]) -> None:
+    """重複したファイルをすべてエラーにする（どれが正しいかは決められないため）。"""
+    for dup in duplicates:
+        for r in dup.results:
+            others = ", ".join(o.input.display for o in dup.results if o is not r)
+            r.errors.append((None, f"キー {dup.key} が他のファイルと重複しています（{others}）"))
+            r.record = None

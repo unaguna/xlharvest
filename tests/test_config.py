@@ -220,3 +220,29 @@ def test_valid_variants():
 def test_load_missing_file(tmp_path):
     with pytest.raises(ConfigError, match="設定ファイルを読めません"):
         load_config(tmp_path / "nothing.yaml")
+
+
+def test_key():
+    fields = [{"name": "a", "cell": "A1"}, {"name": "b", "file": "stem"}]
+    c = parse_config({"sheet": 0, "fields": fields})
+    assert c.key == [] and c.on_duplicate == "error"
+    c = parse_config({"sheet": 0, "key": "a", "fields": fields})
+    assert c.key == ["a"] and c.on_duplicate == "error"
+    c = parse_config({"sheet": 0, "key": ["b", "a"], "on_duplicate": "warn", "fields": fields})
+    assert c.key == ["b", "a"] and c.on_duplicate == "warn"
+
+
+@pytest.mark.parametrize("top, expected", [
+    ({"key": "x"}, "fields にないフィールド 'x'"),
+    ({"key": "_file"}, "fields にないフィールド '_file'"),
+    ({"key": []}, "フィールド名か、フィールド名のリスト"),
+    ({"key": 1}, "フィールド名か、フィールド名のリスト"),
+    ({"key": ["a", "a"]}, "2 回以上"),
+    ({"key": "l"}, "range / size を使うフィールド 'l'"),
+    ({"key": "a", "on_duplicate": "skip"}, "error / warn"),
+    ({"on_duplicate": "warn"}, "key と一緒に"),
+])
+def test_key_errors(top, expected):
+    fields = [{"name": "a", "cell": "A1"}, {"name": "l", "cell": {"range": "A1:A3"}}]
+    msg = errors_of({"sheet": 0, "fields": fields, **top})
+    assert expected in msg, msg
