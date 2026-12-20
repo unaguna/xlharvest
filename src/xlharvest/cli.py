@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import argparse
 import codecs
+import os
+import stat
 import sys
 from pathlib import Path
 from typing import List, Optional, Sequence
@@ -38,7 +40,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--check", action="store_true",
                    help="出力せずに、各ファイルの検証結果だけを表示する")
     p.add_argument("--encoding",
-                   help="出力の文字コード。既定は CSV ファイルなら utf-8-sig（BOM 付き）、それ以外は utf-8")
+                   help="出力の文字コード。既定は CSV をファイルに出す（-o または > でのリダイレクト）なら"
+                        " utf-8-sig（BOM 付き）、それ以外は utf-8")
     p.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     return p
 
@@ -55,6 +58,18 @@ def _describe(result: FileResult) -> List[str]:
         else:
             lines.append(f"{result.input.display}: {field}: {reason}")
     return lines
+
+
+def _stdout_is_file() -> bool:
+    """標準出力が通常ファイルにリダイレクトされているか（`> out.csv` など）。
+
+    パイプや端末には BOM を付けたくないので、通常ファイルのときだけ True を返す。
+    """
+    try:
+        fd = sys.stdout.fileno()
+        return stat.S_ISREG(os.fstat(fd).st_mode)
+    except (AttributeError, OSError, ValueError):
+        return False
 
 
 def _write(data: str, output: Optional[str], encoding: str) -> None:
@@ -86,7 +101,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     encoding = args.encoding
     if encoding is None:
-        encoding = "utf-8-sig" if (fmt == "csv" and args.output is not None) else "utf-8"
+        to_file = args.output is not None or _stdout_is_file()
+        encoding = "utf-8-sig" if (fmt == "csv" and to_file) else "utf-8"
     try:
         codecs.lookup(encoding)
     except LookupError:
