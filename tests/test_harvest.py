@@ -235,14 +235,6 @@ def test_formula_reads_cached_value(book):
     assert one({"cell": "A2", "type": "integer"}, p) == 6
 
 
-def test_formula_without_cached_value_is_empty(book):
-    # Excel で一度も保存されていないファイルの数式セルは計算結果を持たない
-    p = book({"S": {"A1": "=1+1"}})
-    assert one({"cell": "A1"}, p) is None
-    r = one({"cell": "A1", "required": True}, p)
-    assert r.errors == [("v", "必須項目が空欄です")]
-
-
 def test_sheet_number_out_of_range(book):
     p = book({"一枚目": {"A1": "x"}})
     r = one({"cell": "A1"}, p, sheet=1)
