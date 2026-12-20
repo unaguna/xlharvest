@@ -64,6 +64,27 @@ def test_offset_target_inside_merge(book):
     assert one({"cell": {"find": {"text": "見出し"}, "offset": {"row": 1, "col": 2}}}, p) == "値"
 
 
+def test_offset_inside_same_merge_is_error(book):
+    # 結合セルの見出しから、同じ結合範囲の内側にずれたら見出しを値にせずエラー（issue #3）
+    p = book({"S": {"B6": "メールアドレス", "D6": "a@example.com", "B7": "氏名", "B8": "山田"}},
+             merges={"S": ["B6:C6", "B7:B8"]})
+    r = one({"cell": {"find": {"match": "^メール"}, "offset": {"col": 1}}}, p)
+    assert r.errors == [("v", "ずらした先 C6 が、起点の結合セル B6:C6 の内側です。"
+                              "offset_from: end を指定するか、結合範囲の外まで offset を大きくしてください")]
+    r = one({"cell": {"address": "B7", "offset": {"row": 1}}}, p)
+    assert "ずらした先 B8 が、起点の結合セル B7:B8 の内側です" in r.errors[0][1]
+    r = one({"cell": {"address": "C6", "offset": {"col": -1}, "offset_from": "end"}}, p)
+    assert "B6:C6 の内側です。結合範囲の外まで" in r.errors[0][1]
+    r = one({"cell": {"find": {"match": "^メール"}, "offset": {"col": 1}, "size": {"cols": 2}}}, p)
+    assert "B6:C6 の内側です" in r.errors[0][1]
+    # 結合範囲の外に出ればよい。offset なしで結合セルを読むのは今まで通り
+    assert one({"cell": {"find": {"match": "^メール"}, "offset": {"col": 2}}}, p) == "a@example.com"
+    assert one({"cell": {"find": {"match": "^メール"}, "offset": {"col": 1}, "offset_from": "end"}},
+               p) == "a@example.com"
+    assert one({"cell": {"address": "B7", "offset": {"row": 1}, "offset_from": "end"}}, p) is None
+    assert one({"cell": "C6"}, p) == "メールアドレス"
+
+
 def test_find_text_full_within_nth(book):
     p = book({"S": {"A1": "入社日(西暦)", "A2": "入社日(西暦)の注意", "B1": "2026/04/01",
                     "A10": "入社日(西暦)", "B10": "x"}})

@@ -207,6 +207,15 @@ class Book:
         else:
             row, col = anchor[0], anchor[1]
         row, col = row + dr, col + dc
+        if (dr, dc) != (0, 0) and _inside(anchor, row, col):
+            # 結合セルの見出しから、同じ結合範囲の内側にずらすと見出し自体を読んでしまう
+            r1, c1, r2, c2 = anchor
+            hint = "offset_from: end を指定するか、" if src.offset_from == "start" else ""
+            raise HarvestError(
+                f"ずらした先 {cell_name(row, col)} が、起点の結合セル "
+                f"{cell_name(r1, c1)}:{cell_name(r2, c2)} の内側です。"
+                f"{hint}結合範囲の外まで offset を大きくしてください"
+            )
 
         if src.size is not None:
             rows, cols = src.size
@@ -215,6 +224,11 @@ class Book:
             return self.values(ws, bounds)
         _check_bounds((row, col, row, col))
         return self.value(ws, row, col)
+
+
+def _inside(bounds: Bounds, row: int, col: int) -> bool:
+    r1, c1, r2, c2 = bounds
+    return r1 <= row <= r2 and c1 <= col <= c2
 
 
 _C = f"{{{SHEET_MAIN_NS}}}c"
