@@ -219,7 +219,7 @@ def test_collects_all_field_errors(book):
         {"name": "c", "cell": "A1"},
     ]}
     r = run(data, p)
-    assert r.record is None
+    assert (r.record["a"], r.record["b"], r.record["c"]) == (None, None, "x")  # エラーの項目だけ空欄
     assert [e[0] for e in r.errors] == ["a", "b"]
 
 

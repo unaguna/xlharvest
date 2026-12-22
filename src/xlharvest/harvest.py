@@ -16,6 +16,7 @@ from .inputs import InputFile
 class FileResult:
     input: InputFile
     record: Optional[Dict[str, Any]]
+    """エラーのあったフィールドは空欄。ファイルそのものがないときだけ None"""
     errors: List[Tuple[Optional[str], str]] = field(default_factory=list)
     """(フィールド名 or None, 理由)"""
 
@@ -25,28 +26,36 @@ class FileResult:
 
 
 def harvest_file(config: Config, inp: InputFile) -> FileResult:
+    errors: List[Tuple[Optional[str], str]] = []
+    if inp.missing:
+        return FileResult(inp, None, [(None, inp.error or "ファイルが見つかりません")])
+    book: Optional[Book] = None
     if inp.error is not None:
-        return FileResult(inp, None, [(None, inp.error)])
-    try:
-        book = Book(inp.path)
-    except HarvestError as e:
-        return FileResult(inp, None, [(None, str(e))])
+        errors.append((None, inp.error))
+    else:
+        try:
+            book = Book(inp.path)
+        except HarvestError as e:
+            errors.append((None, str(e)))
 
     record: Dict[str, Any] = {}
     if config.source_field is not None:
         record[config.source_field] = inp.display
-    errors: List[Tuple[Optional[str], str]] = []
     for f in config.fields:
+        record[f.name] = [] if f.is_list else None
+        if book is None and isinstance(f.source, CellSource):
+            continue  # 開けなくても、ファイル名などから取れるフィールドは埋める
         try:
             record[f.name] = finalize(f, acquire(f, book, inp, config))
         except HarvestError as e:
             errors.append((f.name, str(e)))
-    return FileResult(inp, None if errors else record, errors)
+    return FileResult(inp, record, errors)
 
 
-def acquire(f: FieldDef, book: Book, inp: InputFile, config: Config) -> Any:
+def acquire(f: FieldDef, book: Optional[Book], inp: InputFile, config: Config) -> Any:
     src = f.source
     if isinstance(src, CellSource):
+        assert book is not None
         return book.read(src, config.sheet)
     if isinstance(src, FileSource):
         if src.part == "stem":
@@ -116,16 +125,19 @@ def _key_text(names: List[str], values: Tuple[Any, ...]) -> str:
     return ", ".join(f"{n}={conv.to_text(v)}" for n, v in zip(names, values))
 
 
-def find_duplicates(config: Config, results: List[FileResult]) -> List[Duplicate]:
-    """キーが同じ値になった成功レコードの組を、最初に現れた順に返す。
+def find_duplicates(
+    config: Config, results: List[FileResult], *, include_errors: bool = False
+) -> List[Duplicate]:
+    """キーが同じ値になったレコードの組を、最初に現れた順に返す。
 
+    エラーのあるレコードは、出力に残すとき（include_errors）だけ調べる。
     キーのどれかが空欄のレコードは、回答者を特定できないので調べない。
     """
     if not config.key:
         return []
     groups: Dict[Tuple[Any, ...], List[FileResult]] = {}
     for r in results:
-        if not r.ok or r.record is None:
+        if r.record is None or not (r.ok or include_errors):
             continue
         values = tuple(r.record.get(n) for n in config.key)
         if any(v is None for v in values):
@@ -134,10 +146,9 @@ def find_duplicates(config: Config, results: List[FileResult]) -> List[Duplicate
     return [Duplicate(_key_text(config.key, k), rs) for k, rs in groups.items() if len(rs) > 1]
 
 
-def reject_duplicates(duplicates: List[Duplicate]) -> None:
+def mark_duplicates(duplicates: List[Duplicate]) -> None:
     """重複したファイルをすべてエラーにする（どれが正しいかは決められないため）。"""
     for dup in duplicates:
         for r in dup.results:
             others = ", ".join(o.input.display for o in dup.results if o is not r)
             r.errors.append((None, f"キー {dup.key} が他のファイルと重複しています（{others}）"))
-            r.record = None

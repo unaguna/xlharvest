@@ -13,13 +13,16 @@ from typing import List, Optional, Sequence
 from . import __version__
 from .config import load_config
 from .errors import ConfigError
-from .harvest import FileResult, find_duplicates, harvest_file, reject_duplicates
+from .harvest import FileResult, find_duplicates, harvest_file, mark_duplicates
 from .inputs import collect_inputs
-from .output import to_csv, to_json
+from .output import to_csv, to_error_csv, to_json
 
 EXIT_OK = 0
 EXIT_FILE_ERRORS = 1
 EXIT_USAGE = 2
+
+ERRORS_COLUMN = "_errors"
+"""--on-error keep のときにエラーの理由を入れる列"""
 
 FORMATS = {".csv": "csv", ".json": "json"}
 
@@ -35,8 +38,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("-o", "--output", help="出力先。省略時は標準出力")
     p.add_argument("-f", "--format", choices=["csv", "json"],
                    help="出力形式。省略時は出力ファイルの拡張子から判定（標準出力なら csv）")
-    p.add_argument("--on-error", choices=["skip", "fail"], default="skip",
-                   help="skip: 問題のあるファイルを飛ばして続行（既定） / fail: 最初のエラーで停止")
+    p.add_argument("--on-error", choices=["skip", "keep", "fail"], default="skip",
+                   help="skip: 問題のあるファイルを飛ばして続行（既定） / "
+                        f"keep: エラーのあった項目を空欄にして出力し、理由を {ERRORS_COLUMN} 列に入れる / "
+                        "fail: 最初のエラーで停止")
+    p.add_argument("--error-report", metavar="CSV",
+                   help="エラーの一覧（ファイル・フィールド・理由）を書き出す CSV ファイル。--check でも使える")
     p.add_argument("--on-duplicate", choices=["error", "warn"],
                    help="設定ファイルの key が同じ値のファイルが複数あったときの扱い。"
                         "error: 該当ファイルをすべてエラーにする / warn: 警告だけ出してすべて出力する。"
@@ -54,14 +61,22 @@ def _err(message: str) -> None:
     print(message, file=sys.stderr)
 
 
+def _reasons(result: FileResult) -> List[str]:
+    return [reason if field is None else f"{field}: {reason}" for field, reason in result.errors]
+
+
 def _describe(result: FileResult) -> List[str]:
-    lines = []
-    for field, reason in result.errors:
-        if field is None:
-            lines.append(f"{result.input.display}: {reason}")
-        else:
-            lines.append(f"{result.input.display}: {field}: {reason}")
-    return lines
+    return [f"{result.input.display}: {reason}" for reason in _reasons(result)]
+
+
+def _print_errors(results: List[FileResult]) -> None:
+    failed = [r for r in results if not r.ok]
+    if not failed:
+        return
+    _err(f"エラー一覧（{len(failed)} 件のファイル）:")
+    for result in failed:
+        for line in _describe(result):
+            _err(f"  - {line}")
 
 
 def _stdout_is_file() -> bool:
@@ -90,6 +105,29 @@ def _write(data: str, output: Optional[str], encoding: str) -> None:
     Path(output).write_bytes(raw)
 
 
+def _try_write(data: str, output: Optional[str], encoding: str) -> bool:
+    try:
+        _write(data, output, encoding)
+    except UnicodeEncodeError as e:
+        _err(f"文字コード {encoding} で表せない文字があります: {e.object[e.start:e.end]!r}")
+        return False
+    except OSError as e:
+        _err(f"出力ファイルに書き込めません: {e}")
+        return False
+    return True
+
+
+def _write_report(results: List[FileResult], args: argparse.Namespace) -> bool:
+    """--error-report の CSV を書く。エラーがなくても、前回の内容が残らないよう見出しだけ書く。"""
+    if args.error_report is None:
+        return True
+    rows = [(r.input.display, field, reason) for r in results for field, reason in r.errors]
+    if not _try_write(to_error_csv(rows), args.error_report, args.encoding or "utf-8-sig"):
+        return False
+    _err(f"エラーの一覧 {len(rows)} 件を {args.error_report} に出力しました")
+    return True
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -112,6 +150,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     except LookupError:
         parser.error(f"不明な文字コードです: {encoding}")
 
+    if args.error_report is not None and args.output is not None:
+        if Path(args.error_report).resolve() == Path(args.output).resolve():
+            parser.error("--error-report と -o に同じファイルは指定できません")
+
     try:
         config = load_config(args.config)
     except ConfigError as e:
@@ -130,54 +172,69 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             parser.error("--on-duplicate を使うには、設定ファイルに key を指定してください")
         config.on_duplicate = args.on_duplicate
 
-    if args.check:
-        return _check(config, inputs)
+    keep = args.on_error == "keep"
+    if keep and ERRORS_COLUMN in config.columns:
+        parser.error(f"--on-error keep では {ERRORS_COLUMN} 列を追加するので、"
+                     f"設定ファイルで {ERRORS_COLUMN} という名前は使えません")
 
-    results = []
+    if args.check:
+        return _check(config, inputs, args)
+
+    results: List[FileResult] = []
     for inp in inputs:
         result = harvest_file(config, inp)
         results.append(result)
-        if not result.ok:
-            for line in _describe(result):
-                _err(f"エラー: {line}")
-            if args.on_error == "fail":
-                _err("エラーがあったため中断しました（何も出力していません）")
-                return EXIT_FILE_ERRORS
+        if not result.ok and args.on_error == "fail":
+            return _abort(results, args)
 
-    duplicates = find_duplicates(config, results)
+    duplicates = find_duplicates(config, results, include_errors=keep)
     if config.on_duplicate == "warn":
         for dup in duplicates:
             _err(f"警告: {_duplicate_line(dup)}")
     elif duplicates:
-        for dup in duplicates:
-            _err(f"エラー: {_duplicate_line(dup)}")
+        mark_duplicates(duplicates)
         if args.on_error == "fail":
-            _err("エラーがあったため中断しました（何も出力していません）")
-            return EXIT_FILE_ERRORS
-        reject_duplicates(duplicates)
+            return _abort(results, args)
 
-    records = [r.record for r in results if r.ok]
-    failed = len(results) - len(records)
+    # 出力に失敗してもエラーの内容は分かるよう、先に表示する
+    _print_errors(results)
+    if not _write_report(results, args):
+        return EXIT_USAGE
+
+    columns = config.columns
+    if keep:
+        columns = columns + [ERRORS_COLUMN]
+        records = [{**r.record, ERRORS_COLUMN: _reasons(r)} for r in results if r.record is not None]
+    else:
+        records = [r.record for r in results if r.ok and r.record is not None]
 
     if fmt == "json":
-        data = to_json(records, config.columns)
+        data = to_json(records, columns)
     else:
-        data = to_csv(records, config.columns, config.list_separator)
-    try:
-        _write(data, args.output, encoding)
-    except UnicodeEncodeError as e:
-        _err(f"文字コード {encoding} で表せない文字があります: {e.object[e.start:e.end]!r}")
-        return EXIT_USAGE
-    except OSError as e:
-        _err(f"出力ファイルに書き込めません: {e}")
+        data = to_csv(records, columns, config.list_separator)
+    if not _try_write(data, args.output, encoding):
         return EXIT_USAGE
 
     if args.output is not None:
         _err(f"{len(records)} 件を {args.output} に出力しました")
-    if failed:
-        _err(f"{len(inputs)} 件中 {failed} 件のファイルにエラーがあったため、出力から除外しました")
-        return EXIT_FILE_ERRORS
-    return EXIT_OK
+    failed = sum(not r.ok for r in results)
+    if not failed:
+        return EXIT_OK
+    excluded = len(results) - len(records)
+    message = f"{len(inputs)} 件中 {failed} 件にエラーがありました"
+    if failed > excluded:
+        message += f"。{failed - excluded} 件はエラーの項目を空欄にして出力し、理由を {ERRORS_COLUMN} 列に入れました"
+    if excluded:
+        message += f"。{excluded} 件は出力から除外しました"
+    _err(message)
+    return EXIT_FILE_ERRORS
+
+
+def _abort(results: List[FileResult], args: argparse.Namespace) -> int:
+    _print_errors(results)
+    written = _write_report(results, args)
+    _err("エラーがあったため中断しました（回答は出力していません）")
+    return EXIT_FILE_ERRORS if written else EXIT_USAGE
 
 
 def _duplicate_line(dup) -> str:
@@ -185,12 +242,12 @@ def _duplicate_line(dup) -> str:
     return f"キー {dup.key} が {len(dup.results)} 件のファイルで重複しています: {files}"
 
 
-def _check(config, inputs) -> int:
+def _check(config, inputs, args) -> int:
     results = [harvest_file(config, inp) for inp in inputs]
-    duplicates = find_duplicates(config, results)
+    duplicates = find_duplicates(config, results, include_errors=args.on_error == "keep")
     warn = config.on_duplicate == "warn"
     if not warn:
-        reject_duplicates(duplicates)
+        mark_duplicates(duplicates)
 
     failed = 0
     for result in results:
@@ -204,4 +261,6 @@ def _check(config, inputs) -> int:
         for dup in duplicates:
             print(f"警告: {_duplicate_line(dup)}")
     print(f"{len(inputs)} 件中 OK {len(inputs) - failed} 件、エラー {failed} 件")
+    if not _write_report(results, args):
+        return EXIT_USAGE
     return EXIT_FILE_ERRORS if failed else EXIT_OK

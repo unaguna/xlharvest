@@ -6,7 +6,7 @@ import csv
 import datetime as dt
 import io
 import json
-from typing import Any, Dict, List
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from .convert import to_text
 
@@ -46,4 +46,14 @@ def to_csv(records: List[Dict[str, Any]], columns: List[str], list_separator: st
     writer.writerow(columns)
     for r in records:
         writer.writerow([_csv_text(r.get(c), list_separator) for c in columns])
+    return buf.getvalue()
+
+
+def to_error_csv(rows: Iterable[Tuple[str, Optional[str], str]]) -> str:
+    """(ファイル, フィールド名 or None, 理由) を CSV にする。"""
+    buf = io.StringIO()
+    writer = csv.writer(buf, lineterminator="\r\n")
+    writer.writerow(["file", "field", "reason"])
+    for file, field, reason in rows:
+        writer.writerow([file, field or "", reason])
     return buf.getvalue()

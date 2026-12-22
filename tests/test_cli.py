@@ -1,3 +1,5 @@
+import csv
+import io
 import json
 import shutil
 from pathlib import Path
@@ -360,7 +362,8 @@ def test_duplicate_key_is_error_by_default(dup_setup, capsys):
     # 重複したファイルはどちらも除外。キーが空欄のファイルは調べない
     assert _names(out) == ["佐藤", "番号なし", "番号なし 2"]
     err = capsys.readouterr().err
-    assert "エラー: キー emp=12345 が 2 件のファイルで重複しています" in err
+    assert "エラー一覧（2 件のファイル）" in err
+    assert "キー emp=12345 が他のファイルと重複しています" in err
     assert "1.xlsx" in err and "3.xlsx" in err
     assert "5 件中 2 件" in err
 
@@ -419,3 +422,180 @@ def test_on_duplicate_needs_key(setup, capsys):
         main(["-c", str(cfg), "--on-duplicate", "warn", str(d)])
     assert e.value.code == 2
     assert "key を指定" in capsys.readouterr().err
+
+
+def _records(path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _report(path):
+    return list(csv.reader(io.StringIO(path.read_bytes().decode("utf-8-sig"), newline="")))
+
+
+def test_keep_outputs_blank_and_reasons(setup, capsys):
+    # issue #11: エラーのあるファイルも、読めた項目は出力に残す
+    tmp, cfg, d = setup
+    build_book(d / "c" / "4.xlsx", {"S": {"A1": "田中", "A2": "二十", "B1": "x"}})
+    out = tmp / "answers.json"
+    assert main(["-c", str(cfg), "-o", str(out), "--on-error", "keep", str(d)]) == 1
+    data = _records(out)
+    assert len(data) == 4
+    assert list(data[0]) == ["_file", "name", "age", "tags", "_errors"]
+    assert [r["_errors"] for r in data[:3]] == [[], [], []]
+    assert data[3] == {"_file": str(d / "c" / "4.xlsx"), "name": "田中", "age": None, "tags": ["x"],
+                       "_errors": ["age: integer に変換できません: '二十'"]}
+    err = capsys.readouterr().err
+    assert "4 件中 1 件にエラーがありました。1 件はエラーの項目を空欄にして出力し" in err
+    assert "除外" not in err
+
+
+def test_keep_csv(setup):
+    tmp, cfg, d = setup
+    build_book(d / "a" / "2.xlsx", {"S": {"A2": "二十"}})
+    out = tmp / "answers.csv"
+    assert main(["-c", str(cfg), "-o", str(out), "--on-error", "keep", str(d / "a")]) == 1
+    rows = _report(out)
+    assert rows[0] == ["_file", "name", "age", "tags", "_errors"]
+    assert rows[1][1:] == ["山田", "30", "x; y", ""]
+    assert rows[2][1:] == ["", "", "", "name: 必須項目が空欄です; age: integer に変換できません: '二十'"]
+
+
+def test_keep_without_errors_exits_0(setup):
+    tmp, cfg, d = setup
+    out = tmp / "answers.json"
+    assert main(["-c", str(cfg), "-o", str(out), "--on-error", "keep", str(d)]) == 0
+    assert all(r["_errors"] == [] for r in _records(out))
+
+
+def test_keep_unreadable_and_missing_files(setup, capsys):
+    tmp, cfg, d = setup
+    cfg.write_text(CONFIG + "  - name: stem\n    file: stem\n", encoding="utf-8")
+    broken, old = tmp / "broken.xlsx", tmp / "old.xls"
+    broken.write_bytes(b"not a zip")
+    old.write_bytes(b"")
+    out, report = tmp / "answers.json", tmp / "errors.csv"
+    assert main(["-c", str(cfg), "-o", str(out), "--on-error", "keep", "--error-report", str(report),
+                 str(broken), str(old), str(tmp / "nothing.xlsx"), str(tmp / "no*.xlsx")]) == 1
+    data = _records(out)
+    # 開けないファイルは残し、存在しないファイルは行にしない
+    assert [(r["stem"], r["name"], r["tags"]) for r in data] == [("broken", None, []), ("old", None, [])]
+    assert len(data[0]["_errors"]) == 1 and "開けません" in data[0]["_errors"][0]
+    assert "対応していない形式です" in data[1]["_errors"][0]
+    assert [Path(r[0]).name for r in _report(report)[1:]] == ["broken.xlsx", "old.xls", "nothing.xlsx", "no*.xlsx"]
+    assert "2 件は出力から除外しました" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("text", [
+    CONFIG + "  - name: _errors\n    cell: A3\n",
+    CONFIG + "source_field: _errors\n",
+])
+def test_keep_rejects_errors_name(setup, capsys, text):
+    tmp, cfg, d = setup
+    cfg.write_text(text, encoding="utf-8")
+    with pytest.raises(SystemExit) as e:
+        main(["-c", str(cfg), "--on-error", "keep", str(d)])
+    assert e.value.code == 2
+    assert "_errors という名前は使えません" in capsys.readouterr().err
+    assert main(["-c", str(cfg), str(d)]) == 0
+
+
+def test_keep_duplicates(dup_setup, capsys):
+    tmp, cfg, d = dup_setup
+    out = tmp / "answers.json"
+    assert main(["-c", str(cfg), "-o", str(out), "--on-error", "keep", str(d)]) == 1
+    data = _records(out)
+    assert [r["name"] for r in data] == ["山田", "佐藤", "山田（再提出）", "番号なし", "番号なし 2"]
+    assert [len(r["_errors"]) for r in data] == [1, 0, 1, 0, 0]
+    assert "3.xlsx" in data[0]["_errors"][0] and "1.xlsx" in data[2]["_errors"][0]
+
+
+def test_duplicates_with_other_errors(dup_setup, capsys):
+    # 記入漏れのあるファイルとの重複は、両方とも出力される keep でだけ調べる
+    tmp, cfg, d = dup_setup
+    cfg.write_text(DUP_CONFIG + "    required: true\n", encoding="utf-8")
+    build_book(d / "3.xlsx", {"S": {"A1": "12345"}})
+    out = tmp / "answers.json"
+    args = ["-c", str(cfg), "-o", str(out), str(d)]
+    assert main(args) == 1
+    assert _names(out) == ["山田", "佐藤", "番号なし", "番号なし 2"]
+    assert "重複" not in capsys.readouterr().err
+
+    assert main([*args, "--on-error", "keep"]) == 1
+    assert [len(r["_errors"]) for r in _records(out)] == [1, 0, 2, 0, 0]
+
+    assert main([*args, "--on-error", "keep", "--on-duplicate", "warn"]) == 1
+    assert [len(r["_errors"]) for r in _records(out)] == [0, 0, 1, 0, 0]
+    assert "警告: キー emp=12345 が 2 件" in capsys.readouterr().err
+
+    assert main(["-c", str(cfg), "--check", str(d)]) == 1
+    assert "エラー 1 件" in capsys.readouterr().out
+    assert main(["-c", str(cfg), "--check", "--on-error", "keep", str(d)]) == 1
+    assert "エラー 2 件" in capsys.readouterr().out
+
+
+def test_errors_listed_together_at_end(setup, capsys):
+    # issue #12
+    tmp, cfg, d = setup
+    build_book(d / "0.xlsx", {"S": {}})
+    build_book(d / "c" / "4.xlsx", {"S": {"A2": "二十"}})
+    assert main(["-c", str(cfg), "-o", str(tmp / "a.csv"), str(d)]) == 1
+    lines = capsys.readouterr().err.splitlines()
+    assert lines[0] == "エラー一覧（2 件のファイル）:"
+    assert lines[1:4] == [
+        f"  - {d / '0.xlsx'}: name: 必須項目が空欄です",
+        f"  - {d / 'c' / '4.xlsx'}: name: 必須項目が空欄です",
+        f"  - {d / 'c' / '4.xlsx'}: age: integer に変換できません: '二十'",
+    ]
+    assert lines[-1] == "5 件中 2 件にエラーがありました。2 件は出力から除外しました"
+
+
+@pytest.mark.parametrize("extra", [[], ["--check"], ["--on-error", "keep"], ["--on-error", "fail"]])
+def test_error_report(setup, extra):
+    tmp, cfg, d = setup
+    build_book(d / "c" / "4.xlsx", {"S": {"A2": "二十"}})
+    report = tmp / "errors.csv"
+    assert main(["-c", str(cfg), "--error-report", str(report), *extra, str(d)]) == 1
+    assert report.read_bytes().startswith(b"\xef\xbb\xbf")
+    path = str(d / "c" / "4.xlsx")
+    assert _report(report) == [
+        ["file", "field", "reason"],
+        [path, "name", "必須項目が空欄です"],
+        [path, "age", "integer に変換できません: '二十'"],
+    ]
+
+
+def test_error_report_duplicates(dup_setup):
+    tmp, cfg, d = dup_setup
+    report = tmp / "errors.csv"
+    for extra in ([], ["--on-error", "fail"]):
+        assert main(["-c", str(cfg), "--error-report", str(report), *extra, str(d)]) == 1
+        rows = _report(report)[1:]
+        assert [(Path(r[0]).name, r[1]) for r in rows] == [("1.xlsx", ""), ("3.xlsx", "")]
+
+
+def test_error_report_without_errors_overwrites(setup):
+    tmp, cfg, d = setup
+    report = tmp / "errors.csv"
+    report.write_text("前回の内容", encoding="utf-8")
+    assert main(["-c", str(cfg), "--error-report", str(report), str(d)]) == 0
+    assert _report(report) == [["file", "field", "reason"]]
+
+
+def test_error_report_encoding(setup):
+    tmp, cfg, d = setup
+    build_book(d / "0.xlsx", {"S": {}})
+    report = tmp / "errors.csv"
+    assert main(["-c", str(cfg), "--error-report", str(report), "--encoding", "cp932", "--check", str(d)]) == 1
+    assert "必須項目が空欄です" in report.read_bytes().decode("cp932")
+
+
+def test_error_report_unwritable_or_same_as_output(setup, capsys):
+    tmp, cfg, d = setup
+    bad = str(tmp / "no_dir" / "errors.csv")
+    out = tmp / "a.csv"
+    assert main(["-c", str(cfg), "-o", str(out), "--error-report", bad, str(d)]) == 2
+    assert main(["-c", str(cfg), "--check", "--error-report", bad, str(d)]) == 2
+    assert "出力ファイルに書き込めません" in capsys.readouterr().err
+    with pytest.raises(SystemExit) as e:
+        main(["-c", str(cfg), "-o", str(out), "--error-report", str(out), str(d)])
+    assert e.value.code == 2
