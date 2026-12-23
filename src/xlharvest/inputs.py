@@ -19,6 +19,8 @@ class InputFile:
     rel: str
     """入力として指定した位置からの相対パス（/ 区切り）"""
     error: Optional[str] = None
+    missing: bool = False
+    """指定された場所にファイルがない（提出されたファイルではないので、レコードを作らない）"""
 
 
 IGNORED_PREFIXES = ("~$", "._")
@@ -76,9 +78,9 @@ def collect_inputs(args: List[str]) -> List[InputFile]:
             matches = sorted(glob.glob(arg, recursive=True))
             files = [Path(m) for m in matches if Path(m).is_file() and _is_target(Path(m))]
             if not files:
-                add(InputFile(path, arg, path.name, error="一致するファイルがありません"))
+                add(InputFile(path, arg, path.name, error="一致するファイルがありません", missing=True))
             for p in files:
                 add(InputFile(p, str(p), p.name))
         else:
-            add(InputFile(path, arg, path.name, error="ファイルが見つかりません"))
+            add(InputFile(path, arg, path.name, error="ファイルが見つかりません", missing=True))
     return result

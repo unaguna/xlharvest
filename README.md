@@ -21,6 +21,9 @@ pip install git+https://github.com/unaguna/xlharvest
 xlharvest -c form.yaml -o answers.csv collected/*.xlsx
 xlharvest -c form.yaml -o answers.json collected/
 xlharvest -c form.yaml --check collected/      # 出力せず、記入漏れなどの検証だけ
+
+# 記入漏れのあるファイルも一覧に残し、エラーの一覧を別の CSV に書き出す
+xlharvest -c form.yaml -o answers.csv --on-error keep --error-report errors.csv collected/
 ```
 
 | オプション | 説明 |
@@ -29,12 +32,31 @@ xlharvest -c form.yaml --check collected/      # 出力せず、記入漏れな�
 | `-o, --output` | 出力先。省略時は標準出力 |
 | `-f, --format` | `csv` / `json`。省略時は出力ファイルの拡張子から判定（標準出力なら csv） |
 | 位置引数 | 入力ファイルまたはディレクトリ（複数可）。ディレクトリはサブフォルダも含めて中の `.xlsx` / `.xlsm` を対象にし、`~$` で始まる一時ファイルと、Mac で作った zip を展開したときにできる `__MACOSX` フォルダ・`._` で始まるファイルは除外。`*` などのワイルドカードは Windows のコマンドプロンプトでも使えます |
-| `--on-error` | `skip`（既定: 問題のあるファイルを飛ばして続行し、標準エラーに理由を表示）/ `fail`（最初のエラーで停止し、何も出力しない） |
+| `--on-error` | `skip`（既定: 問題のあるファイルを飛ばして続行）/ `keep`（問題のあるファイルも、エラーの項目を空欄にして出力。下記）/ `fail`（最初のエラーで停止し、回答を出力しない）。どれも、最後にエラーの一覧を標準エラーに表示 |
+| `--error-report` | エラーの一覧を書き出す CSV ファイル（下記）。`--check` でも使えます |
 | `--on-duplicate` | 設定ファイルの `key` が同じ値のファイルが複数あったときの扱い。`error` / `warn`（下記）。省略時は設定ファイルの `on_duplicate` |
 | `--check` | 出力せずに、各ファイルの検証結果（OK / NG と理由）だけを表示 |
-| `--encoding` | 出力の文字コード。既定は CSV をファイルに出すとき（`-o` のほか、`> out.csv` のようなリダイレクトも含む）は `utf-8-sig`（BOM 付きで Excel でも文字化けしない）、JSON と、端末やパイプへの出力は `utf-8` |
+| `--encoding` | 出力の文字コード（`--error-report` にも適用。こちらの既定は `utf-8-sig`）。既定は CSV をファイルに出すとき（`-o` のほか、`> out.csv` のようなリダイレクトも含む）は `utf-8-sig`（BOM 付きで Excel でも文字化けしない）、JSON と、端末やパイプへの出力は `utf-8` |
 
-終了コードは、すべて成功なら 0、エラーのあるファイルがあれば 1、設定ファイルや引数の誤りなら 2 です。
+終了コードは、すべて成功なら 0、エラーのあるファイルがあれば 1（`--on-error keep` で出力に残したときも）、設定ファイルや引数の誤りなら 2 です。
+
+### エラーのあるファイルも出力に残す（`--on-error keep`）
+
+`skip` では、1 か所でも記入漏れがあるとそのファイルは出力に載りません。`keep` を指定すると、エラーのあった項目だけを空欄にして出力し、最後に `_errors` 列を追加して理由を入れます。
+
+| _file | name | age | _errors |
+| --- | --- | --- | --- |
+| collected/1.xlsx | 山田 | 30 | |
+| collected/2.xlsx | 佐藤 | | age: integer に変換できません: '二十' |
+
+- `_errors` は、エラーが 1 件もないときも出力します。値はリストで、JSON では配列（エラーがなければ `[]`）、CSV では `list_separator` 区切りです
+- 開けないファイルや `.xls` も出力に残します。セルから読む項目は空欄になり、ファイル名などから取る項目（`file`）は埋まります
+- 指定したファイルがない、ワイルドカードに一致するファイルがない、というエラーは行を作らず、エラーの一覧にだけ出します
+- 設定ファイルで `_errors` という名前のフィールドは使えません
+
+### エラーの一覧を CSV に書き出す（`--error-report`）
+
+`--error-report errors.csv` で、エラー 1 件を 1 行にした CSV を書き出します。列は `file`（ファイル）、`field`（フィールド名。ファイル全体のエラーなら空）、`reason`（理由）です。エラーがなければ見出しだけのファイルになります。`--on-error fail` では、停止するまでに見つかったエラーだけが入ります。
 
 ## 設定ファイル
 
@@ -79,12 +101,13 @@ fields:
 
 | `on_duplicate` | 動作 |
 | --- | --- |
-| `error`（既定） | 重複したファイルを、どれが正しいか決められないのですべてエラーにする。`--on-error skip` なら出力から除外して続行（終了コード 1）、`fail` なら何も出力せずに中断 |
+| `error`（既定） | 重複したファイルを、どれが正しいか決められないのですべてエラーにする。`--on-error skip` なら出力から除外して続行、`keep` なら値を残したまま `_errors` 列に理由を入れて出力（どちらも終了コード 1）、`fail` なら回答を出力せずに中断 |
 | `warn` | 標準エラーに警告を出し、すべて出力する（終了コードは変えない） |
 
 - `key` のフィールドが空欄のファイルは、回答者を特定できないので重複を調べません。空欄を許さないなら、そのフィールドに `required: true` を付けてください
 - 比較するのは型変換後の値です（`type: integer` なら `012345` と `12345` は同じ）
 - `range` / `size` のフィールドはキーにできません
+- ほかのエラーがあるファイルは、`--on-error keep` で出力に残すときだけ重複を調べます。`skip` では出力されないので調べません
 - `--check` でも同じように検出します（`warn` なら警告の行を表示）
 
 ### フィールドの項目
@@ -140,7 +163,7 @@ fields:
 
 ## 出力
 
-- フィールドの順は設定ファイルの `fields` の順（先頭に `source_field`）
+- フィールドの順は設定ファイルの `fields` の順（先頭に `source_field`、`--on-error keep` なら末尾に `_errors`）
 - 空欄は JSON で `null`、CSV で空文字。日付は ISO 形式（`2026-04-01`）
 - リスト値（`range` / `size`）は JSON で配列、CSV で `list_separator` 区切り
 - boolean は JSON で `true` / `false`、CSV で `true` / `false`
