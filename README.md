@@ -175,3 +175,9 @@ pip install -e ".[test]"
 pytest
 python examples/make_samples.py   # サンプル回答用紙を作り直す
 ```
+
+### ブランチとリリース
+
+- 開発は `develop` ブランチで行います。プルリクエストは `develop` に向けて出してください
+- `main` は最新のリリース版です。次のバージョンを出すときに `develop` を `main` へマージし、`v0.1.0` の形式のタグを付けます
+- バージョン番号は `pyproject.toml` と `src/xlharvest/__init__.py` の両方を更新します
