@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 
 from . import convert as conv
-from .book import Book
+from .book import Book, cell_name
 from .config import CellSource, Config, FieldDef, FileSource
 from .errors import HarvestError
 from .inputs import InputFile
@@ -46,7 +46,11 @@ def harvest_file(config: Config, inp: InputFile) -> FileResult:
         if book is None and isinstance(f.source, CellSource):
             continue  # 開けなくても、ファイル名などから取れるフィールドは埋める
         try:
-            record[f.name] = finalize(f, acquire(f, book, inp, config))
+            if isinstance(f.source, CellSource) and f.source.labels is not None:
+                assert book is not None
+                record[f.name] = selected_labels(f, f.source, book, config)
+            else:
+                record[f.name] = finalize(f, acquire(f, book, inp, config))
         except HarvestError as e:
             errors.append((f.name, str(e)))
     return FileResult(inp, record, errors)
@@ -100,10 +104,49 @@ def _when_empty(f: FieldDef) -> Any:
     return [] if f.is_list else None
 
 
+def selected_labels(f: FieldDef, src: CellSource, book: Book, config: Config) -> Any:
+    """範囲のうち選択の印があるセルの見出しを、範囲の順に並べる。"""
+    assert src.labels is not None
+    ws, bounds = book.locate(src, config.sheet)
+    r1, c1, _, c2 = bounds
+    width = c2 - c1 + 1
+    labels: List[Any] = []
+    for i, mark in enumerate(book.values(ws, bounds)):
+        if f.strip and isinstance(mark, str):
+            mark = mark.strip()
+        if conv.is_empty(mark):
+            continue
+        row, col = r1 + i // width, c1 + i % width
+        try:
+            selected = conv.convert(mark, "boolean", f.true_values, f.false_values)
+        except ValueError:
+            raise HarvestError(
+                f"セル {cell_name(row, col)} の記入が選択か非選択か判定できません: {conv.to_text(mark)!r}"
+            ) from None
+        if not selected:
+            continue
+        label = _prepare(f, book.label(ws, row, col, src.labels))
+        if conv.is_empty(label):
+            raise HarvestError(f"選択されたセル {cell_name(row, col)} の見出しが空です")
+        labels.append(_convert(f, label))
+    return labels if labels else _when_empty(f)
+
+
+def _finalize_keeping_empty(f: FieldDef, items: List[Any]) -> Any:
+    """空欄を None（boolean で "" を判定に使うならその値）として残し、位置を保つ。"""
+    blank_is_value = f.type == "boolean" and ("" in f.true_values or "" in f.false_values)
+    if not blank_is_value and all(conv.is_empty(v) for v in items) and (f.has_default or f.required):
+        return _when_empty(f)
+    blank = "" in f.true_values if blank_is_value else None
+    return [blank if conv.is_empty(v) else _convert(f, v) for v in items]
+
+
 def finalize(f: FieldDef, raw: Any) -> Any:
     """取得した値に extract・型変換・空欄の扱いを適用する。"""
     if isinstance(raw, list):
         items = [_prepare(f, v) for v in raw]
+        if f.keep_empty:
+            return _finalize_keeping_empty(f, items)
         items = [v for v in items if not conv.is_empty(v)]
         if not items:
             return _when_empty(f)

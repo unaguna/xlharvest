@@ -39,3 +39,9 @@ def test_csv():
 
 def test_csv_empty():
     assert to_csv([], COLUMNS, "; ") == "_file,s,n,b,d,t,l,x\r\n"
+
+
+def test_list_with_blanks():
+    records = [{"s": [5, None, 3]}]
+    assert to_csv(records, ["s"], "; ") == "s\r\n5; ; 3\r\n"
+    assert json.loads(to_json(records, ["s"])) == [{"s": [5, None, 3]}]
