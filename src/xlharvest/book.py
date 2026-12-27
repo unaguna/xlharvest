@@ -183,6 +183,26 @@ class Book:
 
     def read(self, src: CellSource, default_sheet: SheetSpec) -> Any:
         """CellSource が指すセルの値を読む。範囲ならリスト。"""
+        ws, bounds = self.locate(src, default_sheet)
+        if src.is_list:
+            return self.values(ws, bounds)
+        return self.value(ws, bounds[0], bounds[1])
+
+    def label(self, ws: Worksheet, row: int, col: int, offset: Tuple[int, int]) -> Any:
+        """選択肢のセル (row, col) に対応する見出しの値。"""
+        r, c = row + offset[0], col + offset[1]
+        _check_bounds((r, c, r, c))
+        merged = self.merged_bounds(ws, row, col)
+        if merged is not None and _inside(merged, r, c):
+            # 記入欄と見出しが同じ結合セルだと、記入された「○」などを見出しとして読んでしまう
+            raise HarvestError(
+                f"見出しの位置 {cell_name(r, c)} が、記入欄 {cell_name(row, col)} と同じ結合セルの内側です。"
+                "結合範囲の外まで labels を大きくしてください"
+            )
+        return self.value(ws, r, c)
+
+    def locate(self, src: CellSource, default_sheet: SheetSpec) -> Tuple[Worksheet, Bounds]:
+        """CellSource が指すシートと範囲。1 つのセルなら 1×1 の範囲。"""
         ws = self.sheet(src.sheet if src.sheet is not None else default_sheet)
         dr, dc = src.offset
 
@@ -190,7 +210,7 @@ class Book:
             r1, c1, r2, c2 = src.range
             bounds = (r1 + dr, c1 + dc, r2 + dr, c2 + dc)
             _check_bounds(bounds)
-            return self.values(ws, bounds)
+            return ws, bounds
 
         if src.address is not None:
             row, col = src.address
@@ -217,13 +237,10 @@ class Book:
                 f"{hint}結合範囲の外まで offset を大きくしてください"
             )
 
-        if src.size is not None:
-            rows, cols = src.size
-            bounds = (row, col, row + rows - 1, col + cols - 1)
-            _check_bounds(bounds)
-            return self.values(ws, bounds)
-        _check_bounds((row, col, row, col))
-        return self.value(ws, row, col)
+        rows, cols = src.size if src.size is not None else (1, 1)
+        bounds = (row, col, row + rows - 1, col + cols - 1)
+        _check_bounds(bounds)
+        return ws, bounds
 
 
 def _inside(bounds: Bounds, row: int, col: int) -> bool:

@@ -91,6 +91,8 @@ class CellSource:
     offset: Tuple[int, int] = (0, 0)
     offset_from: str = "start"
     size: Optional[Tuple[int, int]] = None
+    labels: Optional[Tuple[int, int]] = None
+    """範囲の各セルから、選択肢の見出しへのずらし量。"""
 
     @property
     def is_list(self) -> bool:
@@ -113,6 +115,7 @@ class FieldDef:
     default: Any = None
     has_default: bool = False
     strip: bool = True
+    keep_empty: bool = False
     true_values: List[str] = field(default_factory=lambda: list(conv.DEFAULT_TRUE_VALUES))
     false_values: List[str] = field(default_factory=lambda: list(conv.DEFAULT_FALSE_VALUES))
 
@@ -291,7 +294,7 @@ class _Parser:
         self.check_keys(
             where, raw,
             ("name", "cell", "file", "extract", "type", "required", "default", "strip",
-             "true_values", "false_values"),
+             "keep_empty", "true_values", "false_values"),
         )
 
         sources = [k for k in SOURCE_KEYS if k in raw]
@@ -326,13 +329,24 @@ class _Parser:
         required = self.parse_bool(f"{where}.required", raw.get("required", False))
         strip = self.parse_bool(f"{where}.strip", raw.get("strip", True))
 
+        has_labels = isinstance(raw.get("cell"), dict) and "labels" in raw["cell"]
+        if has_labels and type_ != "string":
+            self.err(f"{where}.type", "cell.labels を使うフィールドでは string だけを指定できます")
+
+        keep_empty = self.parse_bool(f"{where}.keep_empty", raw.get("keep_empty", False))
+        if keep_empty:
+            if has_labels:
+                self.err(f"{where}.keep_empty", "cell.labels とは一緒に使えません")
+            elif source is not None and not (isinstance(source, CellSource) and source.is_list):
+                self.err(f"{where}.keep_empty", "range / size を使うフィールドにだけ指定できます")
+
         true_values = list(conv.DEFAULT_TRUE_VALUES)
         false_values = list(conv.DEFAULT_FALSE_VALUES)
         for key in ("true_values", "false_values"):
             if key not in raw:
                 continue
-            if type_ != "boolean":
-                self.err(f"{where}.{key}", "type: boolean のときだけ指定できます")
+            if type_ != "boolean" and not has_labels:
+                self.err(f"{where}.{key}", "type: boolean か cell.labels のときだけ指定できます")
                 continue
             values = raw[key]
             if not isinstance(values, list):
@@ -345,8 +359,10 @@ class _Parser:
             else:
                 false_values = texts
         overlap = set(true_values) & set(false_values)
-        if type_ == "boolean" and overlap:
+        if (type_ == "boolean" or has_labels) and overlap:
             self.err(where, f"true_values と false_values の両方に入っている値があります: {sorted(overlap)}")
+        if has_labels and "" in true_values:
+            self.err(f"{where}.true_values", "cell.labels を使うフィールドでは \"\" を入れられません（空欄は非選択です）")
 
         # 空欄は default や "" の true_values / false_values が先に埋めるので、required が効かなくなる
         if required:
@@ -366,7 +382,7 @@ class _Parser:
 
         f = FieldDef(
             name=name, source=source, extract=extract, on_no_match=on_no_match, type=type_, required=required,
-            strip=strip, true_values=true_values, false_values=false_values,
+            strip=strip, keep_empty=keep_empty, true_values=true_values, false_values=false_values,
         )
         if "default" in raw:
             f.has_default = True
@@ -415,7 +431,7 @@ class _Parser:
             self.err(where, "セル番地（例 C3）か、address / defined_name / find / range を含むマッピングを指定してください")
             return None
 
-        self.check_keys(where, value, LOCATOR_KEYS + ("offset", "offset_from", "size", "sheet"))
+        self.check_keys(where, value, LOCATOR_KEYS + ("offset", "offset_from", "size", "labels", "sheet"))
         locators = [k for k in LOCATOR_KEYS if k in value]
         if len(locators) != 1:
             self.err(where, f"位置（{' / '.join(LOCATOR_KEYS)}）をどれか 1 つだけ指定してください")
@@ -493,12 +509,47 @@ class _Parser:
                 else:
                     kwargs["size"] = (rows, cols)
 
+        if "labels" in value:
+            if kind != "range" and "size" not in value:
+                self.err(f"{where}.labels", "range か size と一緒に指定してください")
+                ok = False
+            else:
+                labels = self.parse_labels(f"{where}.labels", value["labels"], kwargs.get("range"), kwargs.get("size"))
+                if labels is None:
+                    ok = False
+                kwargs["labels"] = labels
+
         if "sheet" in value:
             kwargs["sheet"] = self.parse_sheet(f"{where}.sheet", value["sheet"])
             if value["sheet"] is not None and kwargs["sheet"] is None:
                 ok = False
 
         return CellSource(**kwargs) if ok else None
+
+    def parse_labels(
+        self, where: str, value: Any, range_: Optional[Bounds], size: Optional[Tuple[int, int]]
+    ) -> Optional[Tuple[int, int]]:
+        if not isinstance(value, dict):
+            self.err(where, "{row: 下へ, col: 右へ} の形で指定してください")
+            return None
+        self.check_keys(where, value, ("row", "col"))
+        row, col = value.get("row", 0), value.get("col", 0)
+        if not _is_int(row) or not _is_int(col):
+            self.err(where, "row / col は整数で指定してください")
+            return None
+        if range_ is not None:
+            rows, cols = range_[2] - range_[0] + 1, range_[3] - range_[1] + 1
+        elif size is not None:
+            rows, cols = size
+        else:
+            return None  # range / size の誤りは報告済み
+        if rows > 1 and cols > 1:
+            self.err(where, "1 列か 1 行の範囲でだけ使えます")
+            return None
+        if abs(row) < rows and abs(col) < cols:
+            self.err(where, "見出しの位置が、読み取る範囲と重なっています")
+            return None
+        return row, col
 
     def parse_find(self, where: str, value: Any) -> Optional[Find]:
         pattern = self.parse_pattern(where, value, allow_group=False, extra_keys=("within", "nth"))
