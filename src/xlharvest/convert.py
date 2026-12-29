@@ -6,9 +6,12 @@ import datetime as dt
 import math
 import re
 import unicodedata
+from dataclasses import dataclass
 from typing import Any, Sequence
 
 from openpyxl.utils.datetime import from_excel
+
+from .numfmt import format_elapsed, format_number, round_float
 
 TYPES = ("string", "integer", "number", "boolean", "date", "datetime")
 
@@ -38,6 +41,33 @@ _ERAS = {
 _ERA_ABBR = {"M": "明治", "T": "大正", "S": "昭和", "H": "平成", "R": "令和"}
 
 
+@dataclass(frozen=True)
+class Displayed:
+    """表示形式によって、中身と見た目の文字列が違うセルの値。
+
+    文字列として使うとき（string 型、extract、find など）は見た目、
+    ほかの型に変換するときは中身の値を使う。
+    """
+
+    value: Any
+    text: str
+
+
+def with_format(value: Any, number_format: str) -> Any:
+    """セルの値に表示形式を反映する。見た目が中身と変わらなければ値をそのまま返す。
+
+    日付・時刻は表示形式にかかわらず ISO 形式で出すので対象にしない。
+    """
+    if isinstance(value, dt.timedelta):
+        return Displayed(value, format_elapsed(value, number_format))
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return value
+    text = format_number(value, number_format)
+    if text is None or text == to_text(value):
+        return value
+    return Displayed(value, text)
+
+
 def is_empty(value: Any) -> bool:
     return value is None or (isinstance(value, str) and value == "")
 
@@ -46,12 +76,17 @@ def to_text(value: Any) -> str:
     """セルの値を、Excel の見た目に近い文字列にする。"""
     if value is None:
         return ""
+    if isinstance(value, Displayed):
+        return value.text
     if isinstance(value, bool):
         return "TRUE" if value else "FALSE"
     if isinstance(value, float):
+        value = round_float(value)
         if value.is_integer():
             return str(int(value))
         return repr(value)
+    if isinstance(value, dt.timedelta):
+        return format_elapsed(value)
     if isinstance(value, dt.datetime):
         if value.time() == dt.time(0, 0):
             return value.date().isoformat()
@@ -71,6 +106,7 @@ def _to_integer(value: Any) -> int:
     if isinstance(value, int):
         return value
     if isinstance(value, float):
+        value = round_float(value)
         if value.is_integer():
             return int(value)
         raise ValueError
@@ -87,7 +123,9 @@ def _to_integer(value: Any) -> int:
 def _to_number(value: Any) -> "int | float":
     if isinstance(value, bool):
         raise ValueError
-    if isinstance(value, (int, float)):
+    if isinstance(value, float):
+        return round_float(value)
+    if isinstance(value, int):
         return value
     if isinstance(value, str):
         s = _normalize_text(value).replace(",", "")
@@ -171,6 +209,9 @@ def convert(
     false_values: Sequence[str] = DEFAULT_FALSE_VALUES,
 ) -> Any:
     """値を type_ に変換する。変換できなければ ValueError。"""
+    shown = value
+    if isinstance(value, Displayed) and type_ != "string":
+        value = value.value
     try:
         if type_ == "string":
             return to_text(value)
@@ -185,5 +226,5 @@ def convert(
         if type_ == "datetime":
             return _to_datetime(value)
     except (ValueError, OverflowError, TypeError):
-        raise ValueError(f"{type_} に変換できません: {to_text(value)!r}") from None
+        raise ValueError(f"{type_} に変換できません: {to_text(shown)!r}") from None
     raise ValueError(f"未知の型です: {type_}")
