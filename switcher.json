@@ -3,5 +3,11 @@
     "name": "開発版",
     "version": "dev",
     "url": "https://unaguna.github.io/xlharvest/dev/"
+  },
+  {
+    "name": "v0.2.0（最新）",
+    "version": "v0.2.0",
+    "url": "https://unaguna.github.io/xlharvest/stable/",
+    "preferred": true
   }
 ]

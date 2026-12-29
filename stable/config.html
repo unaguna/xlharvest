@@ -1,0 +1,827 @@
+<!DOCTYPE html>
+
+
+<html lang="ja" data-content_root="./" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>設定ファイル &#8212; xlharvest</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=8f2a1f02" />
+  
+  <!-- So that users can add custom icons -->
+  <script defer src="_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
+
+    <script src="_static/documentation_options.js?v=f122c84d"></script>
+    <script src="_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="_static/translations.js?v=4755f45a"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'config';</script>
+    <script>
+        DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://unaguna.github.io/xlharvest/switcher.json';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = 'v0.2.0';
+        DOCUMENTATION_OPTIONS.show_version_warning_banner =
+            true;
+        </script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <link rel="index" title="索引" href="genindex.html" />
+    <link rel="search" title="検索" href="search.html" />
+    <link rel="next" title="コマンドの使い方" href="cli.html" />
+    <link rel="prev" title="やりたいこと別の設定例" href="recipes.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="color-scheme" content="light dark"/>
+  <meta name="docsearch:language" content="ja"/>
+  <meta name="docsearch:version" content="v0.2.0" />
+  
+    
+    <script src="_static/searchtools.js"></script>
+    <script src="_static/language_data.js"></script>
+    <script src="searchindex.js"></script>
+  
+  </head>
+  <body data-default-mode="">
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">本文へスキップ</a></div>
+
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>トップに戻る</button>
+  
+  
+  
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the docs ..."
+         aria-label="Search the docs ..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="バージョン警告"></aside>
+</div>
+
+  
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button type="button" class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="サイトナビゲーション" aria-expanded="false" aria-controls="pst-primary-sidebar-modal">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="index.html">
+  
+  
+  
+  
+  
+  
+    <p class="title logo__title">xlharvest</p>
+  
+</a></div>
+    
+      <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-2"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-2"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-2"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-2">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    <div class="me-auto navbar-header-items__center">
+      
+        <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="install.html">
+    インストール
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="tutorial.html">
+    チュートリアル
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="recipes.html">
+    やりたいこと別の設定例
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="#" aria-current="page">
+    設定ファイル
+  </a>
+</li>
+
+            <li class="nav-item dropdown">
+                <button class="btn dropdown-toggle nav-item" type="button"
+                data-bs-toggle="dropdown" aria-expanded="false"
+                aria-controls="pst-nav-more-links">
+                    More
+                </button>
+                <ul id="pst-nav-more-links" class="dropdown-menu">
+                    
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="cli.html">
+    コマンドの使い方
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="output.html">
+    出力の形式
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="changelog.html">
+    変更履歴
+  </a>
+</li>
+
+                </ul>
+            </li>
+            
+  </ul>
+</nav></div>
+      
+    </div>
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="検索" aria-label="検索" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">検索</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+        </div>
+      
+      
+        <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="ライト"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="ダーク"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>ライト</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>ダーク</button></li>
+  </ul>
+</div></div>
+      
+        <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/unaguna/xlharvest" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-square-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub</span></a>
+        </li>
+</ul></div>
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="検索" aria-label="検索" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">検索</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+    </div>
+  
+
+  
+    <button type="button" class="pst-navbar-icon sidebar-toggle secondary-toggle" aria-label="このページでは" aria-expanded="false" aria-controls="pst-secondary-sidebar-modal">
+      <span class="fa-solid fa-outdent"></span>
+    </button>
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal" tabindex="-1"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar hide-on-wide">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+      <div class="sidebar-header-items__center">
+        
+          
+          
+            <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="install.html">
+    インストール
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="tutorial.html">
+    チュートリアル
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="recipes.html">
+    やりたいこと別の設定例
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="#" aria-current="page">
+    設定ファイル
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="cli.html">
+    コマンドの使い方
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="output.html">
+    出力の形式
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="changelog.html">
+    変更履歴
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+          
+        
+      </div>
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="ライト"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="ダーク"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>ライト</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>ダーク</button></li>
+  </ul>
+</div></div>
+        
+          <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/unaguna/xlharvest" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-square-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub</span></a>
+        </li>
+</ul></div>
+        
+      </div>
+    
+  </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+      <div class="sidebar-primary-item">
+<div id="ethical-ad-placement"
+      class="flat"
+      data-ea-publisher="readthedocs"
+      data-ea-type="readthedocs-sidebar"
+      data-ea-manual="true">
+</div></div>
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="パンくずリスト" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="index.html" class="nav-link" aria-label="ホーム">
+        <i class="fa-solid fa-house"></i>
+      </a>
+    </li>
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">設定ファイル</span></li>
+  </ul>
+</nav>
+</div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section id="id1">
+<span id="設定ファイル"></span><h1>設定ファイル<a class="headerlink" href="#id1" title="Link to this heading">#</a></h1>
+<p>抽出するセルと出力のフィールド名を YAML で書きます。</p>
+<p><a class="reference download internal" download="" href="_downloads/74699e49854e5912532901badf82a643/form.yaml"><span class="xref download myst">examples/form.yaml</span></a> が、リポジトリの <code class="docutils literal notranslate"><span class="pre">examples/collected/</span></code> にあるサンプル回答用紙に対応した例です。</p>
+<div class="highlight-sh notranslate"><div class="highlight"><pre><span></span>xlharvest<span class="w"> </span>-c<span class="w"> </span>examples/form.yaml<span class="w"> </span>-f<span class="w"> </span>json<span class="w"> </span>examples/collected
+</pre></div>
+</div>
+<div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><span class="nt">version</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1</span>
+<span class="nt">sheet</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">回答用紙</span><span class="w">          </span><span class="c1"># 既定のシート。シート名 or 0 始まりの番号</span>
+<span class="nt">source_field</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">_file</span><span class="w">      </span><span class="c1"># 元ファイルのパスを入れるフィールド名（既定 _file）。null で出力しない</span>
+<span class="nt">list_separator</span><span class="p">:</span><span class="w"> </span><span class="s">";</span><span class="nv"> </span><span class="s">"</span><span class="w">     </span><span class="c1"># CSV でリスト値をつなぐ区切り（既定 "; "）</span>
+<span class="nt">key</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">employee_id</span><span class="w">         </span><span class="c1"># 回答者を識別するフィールド。複数なら [department, employee_id]</span>
+<span class="nt">on_duplicate</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">error</span><span class="w">      </span><span class="c1"># key が重複したときの扱い。error（既定）/ warn</span>
+<span class="nt">form_check</span><span class="p">:</span><span class="w">              </span><span class="c1"># 想定した用紙かどうかの確認</span>
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">cell</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">A1</span>
+<span class="w">    </span><span class="nt">expect</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">社員アンケート 回答用紙</span>
+
+<span class="nt">fields</span><span class="p">:</span>
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">name</span><span class="w">           </span><span class="c1"># 出力のキー名 / CSV の列名</span>
+<span class="w">    </span><span class="nt">cell</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">C3</span><span class="w">             </span><span class="c1"># 番地だけなら短縮形で書ける</span>
+<span class="w">    </span><span class="nt">required</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span><span class="w">       </span><span class="c1"># 空欄ならそのファイルをエラーにする</span>
+
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">department</span>
+<span class="w">    </span><span class="nt">cell</span><span class="p">:</span>
+<span class="w">      </span><span class="nt">find</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">match</span><span class="p">:</span><span class="w"> </span><span class="s">"^所属"</span><span class="p p-Indicator">}</span><span class="w">   </span><span class="c1"># 中身が正規表現に一致するセルの</span>
+<span class="w">      </span><span class="nt">offset</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">col</span><span class="p">:</span><span class="w"> </span><span class="nv">2</span><span class="p p-Indicator">}</span><span class="w">         </span><span class="c1"># 2 つ右</span>
+
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">employee_id</span><span class="w">    </span><span class="c1"># collected/営業部/12345_山田太郎.xlsx → 12345</span>
+<span class="w">    </span><span class="nt">file</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">stem</span>
+<span class="w">    </span><span class="nt">extract</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">match</span><span class="p">:</span><span class="w"> </span><span class="s">"^(\\d{5})_"</span><span class="p p-Indicator">}</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">sheet</span></code> を省略したときは、セルから読むフィールドすべてに <code class="docutils literal notranslate"><span class="pre">cell.sheet</span></code> が必要です。</p>
+<p>シート番号は Excel のタブの並び（非表示のシートやグラフシートも含む）で 0 から数えます。番号がグラフシートに当たるとエラーになります。</p>
+<p>フィールドは「取得元（<code class="docutils literal notranslate"><span class="pre">cell</span></code> か <code class="docutils literal notranslate"><span class="pre">file</span></code>）」→「加工（<code class="docutils literal notranslate"><span class="pre">extract</span></code>）」→「型変換（<code class="docutils literal notranslate"><span class="pre">type</span></code>）」の順に処理します。</p>
+<section id="form-check">
+<span id="想定外の用紙の検出form_check"></span><h2>想定外の用紙の検出（<code class="docutils literal notranslate"><span class="pre">form_check</span></code>）<a class="headerlink" href="#form-check" title="Link to this heading">#</a></h2>
+<p>別の用紙や古い版で提出されたファイルから、ずれた値を読まないようにします。用紙の題名や版の番号など、回答者が書き換えないセルを確認項目に書いてください。</p>
+<div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><span class="nt">form_check</span><span class="p">:</span>
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">cell</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">A1</span>
+<span class="w">    </span><span class="nt">expect</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2026年度 調査票 v2</span><span class="w">                  </span><span class="c1"># 値全体がこのとおりであること</span>
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">cell</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">sheet</span><span class="p">:</span><span class="w"> </span><span class="nv">別紙</span><span class="p p-Indicator">,</span><span class="nt"> address</span><span class="p">:</span><span class="w"> </span><span class="nv">A1</span><span class="p p-Indicator">}</span>
+<span class="w">    </span><span class="nt">expect</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">match</span><span class="p">:</span><span class="w"> </span><span class="s">"^希望勤務地"</span><span class="p p-Indicator">}</span><span class="w">              </span><span class="c1"># 正規表現などのパターンでも書ける</span>
+</pre></div>
+</div>
+<ul class="simple">
+<li><p>項目が複数あれば、すべてに一致する必要があります。1 つでも一致しなければ、そのファイルをエラーにします</p></li>
+<li><p>エラーになったファイルのセルは読みません。<code class="docutils literal notranslate"><span class="pre">--on-error</span> <span class="pre">keep</span></code> では、セルから読む項目がすべて空欄になり、<code class="docutils literal notranslate"><span class="pre">_errors</span></code> 列に理由が入ります</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">cell</span></code> の書き方はフィールドの <code class="docutils literal notranslate"><span class="pre">cell</span></code> と同じです（<code class="docutils literal notranslate"><span class="pre">range</span></code> / <code class="docutils literal notranslate"><span class="pre">size</span></code> は使えません）。シートや名前の定義、<code class="docutils literal notranslate"><span class="pre">find</span></code> の見出しが見つからないときもエラーにします</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">expect</span></code> に値をそのまま書くと全体一致、<code class="docutils literal notranslate"><span class="pre">{match:</span> <span class="pre">…}</span></code> / <code class="docutils literal notranslate"><span class="pre">{text:</span> <span class="pre">…}</span></code> なら「<a class="reference internal" href="#findextractform-check">パターン</a>」と同じ規則（既定は部分一致）です。どちらもセルの前後の空白は無視します。<code class="docutils literal notranslate"><span class="pre">2.10</span></code> のような小数や日付は <code class="docutils literal notranslate"><span class="pre">&quot;2.10&quot;</span></code> のように引用符で囲んでください</p></li>
+</ul>
+</section>
+<section id="key-on-duplicate">
+<span id="重複提出の検出key--on_duplicate"></span><h2>重複提出の検出（<code class="docutils literal notranslate"><span class="pre">key</span></code> / <code class="docutils literal notranslate"><span class="pre">on_duplicate</span></code>）<a class="headerlink" href="#key-on-duplicate" title="Link to this heading">#</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">key</span></code> に回答者を識別するフィールド（社員番号など）を書くと、そのフィールドの値が同じファイルが複数あったときに知らせます。複数のフィールドを書くと、すべての値が同じときだけ重複とみなします。</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p><code class="docutils literal notranslate"><span class="pre">on_duplicate</span></code></p></th>
+<th class="head"><p>動作</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">error</span></code>（既定）</p></td>
+<td><p>重複したファイルを、どれが正しいか決められないのですべてエラーにする。<code class="docutils literal notranslate"><span class="pre">--on-error</span> <span class="pre">skip</span></code> なら出力から除外して続行、<code class="docutils literal notranslate"><span class="pre">keep</span></code> なら値を残したまま <code class="docutils literal notranslate"><span class="pre">_errors</span></code> 列に理由を入れて出力（どちらも終了コード 1）、<code class="docutils literal notranslate"><span class="pre">fail</span></code> なら回答を出力せずに中断</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">warn</span></code></p></td>
+<td><p>標準エラーに警告を出し、すべて出力する（終了コードは変えない）</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">key</span></code> のフィールドが空欄のファイルは、回答者を特定できないので重複を調べません。空欄を許さないなら、そのフィールドに <code class="docutils literal notranslate"><span class="pre">required:</span> <span class="pre">true</span></code> を付けてください</p></li>
+<li><p>比較するのは型変換後の値です（<code class="docutils literal notranslate"><span class="pre">type:</span> <span class="pre">integer</span></code> なら <code class="docutils literal notranslate"><span class="pre">012345</span></code> と <code class="docutils literal notranslate"><span class="pre">12345</span></code> は同じ）</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">range</span></code> / <code class="docutils literal notranslate"><span class="pre">size</span></code> のフィールドはキーにできません</p></li>
+<li><p>ほかのエラーがあるファイルは、<code class="docutils literal notranslate"><span class="pre">--on-error</span> <span class="pre">keep</span></code> で出力に残すときだけ重複を調べます。<code class="docutils literal notranslate"><span class="pre">skip</span></code> では出力されないので調べません</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">--check</span></code> でも同じように検出します（<code class="docutils literal notranslate"><span class="pre">warn</span></code> なら警告の行を表示）</p></li>
+</ul>
+</section>
+<section id="id2">
+<span id="フィールドの項目"></span><h2>フィールドの項目<a class="headerlink" href="#id2" title="Link to this heading">#</a></h2>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>項目</p></th>
+<th class="head"><p>説明</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">name</span></code></p></td>
+<td><p>出力上のキー名（必須、重複不可）</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">cell</span></code> / <code class="docutils literal notranslate"><span class="pre">file</span></code></p></td>
+<td><p>取得元。どちらか 1 つ（<a class="reference internal" href="#cell"><code class="docutils literal notranslate"><span class="pre">cell</span></code></a>、<a class="reference internal" href="#file"><code class="docutils literal notranslate"><span class="pre">file</span></code></a>）</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">extract</span></code></p></td>
+<td><p>取得した値の一部を<a class="reference internal" href="#findextractform-check">パターン</a>で切り出す</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">type</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">string</span></code>（既定。数値は Excel の見た目どおり。<a class="reference internal" href="output.html#id2"><span class="std std-ref">詳細</span></a>）/ <code class="docutils literal notranslate"><span class="pre">integer</span></code> / <code class="docutils literal notranslate"><span class="pre">number</span></code> / <code class="docutils literal notranslate"><span class="pre">boolean</span></code> / <code class="docutils literal notranslate"><span class="pre">date</span></code> / <code class="docutils literal notranslate"><span class="pre">datetime</span></code>。<code class="docutils literal notranslate"><span class="pre">date</span></code> / <code class="docutils literal notranslate"><span class="pre">datetime</span></code> は日付セルのほか、<code class="docutils literal notranslate"><span class="pre">2026/4/1</span></code>・<code class="docutils literal notranslate"><span class="pre">2026年4月1日</span></code> のような文字列や、<code class="docutils literal notranslate"><span class="pre">令和8年4月1日</span></code>・<code class="docutils literal notranslate"><span class="pre">令和元年5月1日</span></code>・<code class="docutils literal notranslate"><span class="pre">R8.4.1</span></code> のような和暦（明治〜令和）も読める</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">required</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">true</span></code> なら空欄をエラーにする（既定 <code class="docutils literal notranslate"><span class="pre">false</span></code>）。<code class="docutils literal notranslate"><span class="pre">default</span></code> や、<code class="docutils literal notranslate"><span class="pre">true_values</span></code> / <code class="docutils literal notranslate"><span class="pre">false_values</span></code> の <code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code> とは一緒に使えない</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">default</span></code></p></td>
+<td><p>空欄のときに入れる値</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">strip</span></code></p></td>
+<td><p>前後の空白を除去する（既定 <code class="docutils literal notranslate"><span class="pre">true</span></code>）</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">keep_empty</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">true</span></code> なら <code class="docutils literal notranslate"><span class="pre">range</span></code> / <code class="docutils literal notranslate"><span class="pre">size</span></code> の空欄を詰めずに残す（既定 <code class="docutils literal notranslate"><span class="pre">false</span></code>。<a class="reference internal" href="#keep-empty">詳細</a>）</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">true_values</span></code> / <code class="docutils literal notranslate"><span class="pre">false_values</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">boolean</span></code> と <code class="docutils literal notranslate"><span class="pre">cell.labels</span></code> の判定に使う値。<code class="docutils literal notranslate"><span class="pre">boolean</span></code> では <code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code> を入れると空欄もその値として扱う</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="cell">
+<span id="セルから取得cell"></span><h2>セルから取得（<code class="docutils literal notranslate"><span class="pre">cell</span></code>）<a class="headerlink" href="#cell" title="Link to this heading">#</a></h2>
+<p>位置の決め方をどれか 1 つと、必要なら補助の項目を書きます。</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>キー</p></th>
+<th class="head"><p>種類</p></th>
+<th class="head"><p>意味</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">address</span></code></p></td>
+<td><p>位置</p></td>
+<td><p>セル番地</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">defined_name</span></code></p></td>
+<td><p>位置</p></td>
+<td><p>Excel の「名前の定義」が指すセル（範囲ならその左上）</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">find</span></code></p></td>
+<td><p>位置</p></td>
+<td><p>中身がパターンに一致するセル。<code class="docutils literal notranslate"><span class="pre">within</span></code>（検索範囲）と <code class="docutils literal notranslate"><span class="pre">nth</span></code>（何番目の一致を使うか）も書ける。<code class="docutils literal notranslate"><span class="pre">nth</span></code> を省略して一致が 0 件や複数件ならエラー</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">range</span></code></p></td>
+<td><p>位置</p></td>
+<td><p>範囲。値は空セルを除いたリスト（複数列なら 1 行目の左から右、2 行目…の順に 1 列に並べる）</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">offset</span></code></p></td>
+<td><p>補助</p></td>
+<td><p>位置からのずらし量 <code class="docutils literal notranslate"><span class="pre">{row:</span> <span class="pre">下へ,</span> <span class="pre">col:</span> <span class="pre">右へ}</span></code>。負数で上・左</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">offset_from</span></code></p></td>
+<td><p>補助</p></td>
+<td><p>位置が結合セルのとき、<code class="docutils literal notranslate"><span class="pre">start</span></code>（既定: 左上）と <code class="docutils literal notranslate"><span class="pre">end</span></code>（右下）のどちらから数えるか。ずらした先が同じ結合セルの内側に入るとエラー（見出しを値として読まないため）</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">size</span></code></p></td>
+<td><p>補助</p></td>
+<td><p>位置から範囲で取るとき <code class="docutils literal notranslate"><span class="pre">{rows:</span> <span class="pre">5,</span> <span class="pre">cols:</span> <span class="pre">1}</span></code>。値はリスト</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">labels</span></code></p></td>
+<td><p>補助</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">range</span></code> / <code class="docutils literal notranslate"><span class="pre">size</span></code> の各セルから選択肢の見出しへのずらし量 <code class="docutils literal notranslate"><span class="pre">{row:</span> <span class="pre">下へ,</span> <span class="pre">col:</span> <span class="pre">右へ}</span></code>。値は選択された見出しのリスト（<a class="reference internal" href="#labels">詳細</a>）</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">sheet</span></code></p></td>
+<td><p>補助</p></td>
+<td><p>このフィールドだけ別シートから読む。最上位の <code class="docutils literal notranslate"><span class="pre">sheet</span></code> を省略したときは必須</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>結合セルの一部を指したときは、結合範囲の左上の値を読みます。</p>
+<section id="labels">
+<span id="選ばれた選択肢を見出しで取り出すlabels"></span><h3>選ばれた選択肢を見出しで取り出す（<code class="docutils literal notranslate"><span class="pre">labels</span></code>）<a class="headerlink" href="#labels" title="Link to this heading">#</a></h3>
+<p>チェック欄の範囲に <code class="docutils literal notranslate"><span class="pre">labels</span></code> を付けると、「○」などの印が付いたセルの見出しをリストにします。</p>
+<div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">interests</span>
+<span class="w">    </span><span class="nt">cell</span><span class="p">:</span>
+<span class="w">      </span><span class="nt">range</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">C13:C17</span>
+<span class="w">      </span><span class="nt">labels</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">col</span><span class="p">:</span><span class="w"> </span><span class="nv">-1</span><span class="p p-Indicator">}</span><span class="w">   </span><span class="c1"># 見出しは各セルの 1 つ左。横に並ぶ選択肢の上に見出しがあるなら {row: -1}</span>
+</pre></div>
+</div>
+<p>C 列の 2 行目と 4 行目に「○」があれば、<code class="docutils literal notranslate"><span class="pre">[&quot;○&quot;,</span> <span class="pre">&quot;○&quot;]</span></code> ではなく <code class="docutils literal notranslate"><span class="pre">[&quot;データ分析&quot;,</span> <span class="pre">&quot;プレゼン&quot;]</span></code> のようになります。</p>
+<ul class="simple">
+<li><p>選択かどうかは <code class="docutils literal notranslate"><span class="pre">type:</span> <span class="pre">boolean</span></code> と同じ値（<code class="docutils literal notranslate"><span class="pre">○</span></code>・<code class="docutils literal notranslate"><span class="pre">✓</span></code>・<code class="docutils literal notranslate"><span class="pre">はい</span></code> など）で判定し、<code class="docutils literal notranslate"><span class="pre">true_values</span></code> / <code class="docutils literal notranslate"><span class="pre">false_values</span></code> で変えられます。空欄は非選択です。どちらでもない記入（「△」など）はエラーにします</p></li>
+<li><p>選択されたセルの見出しが空のときもエラーにします</p></li>
+<li><p>1 つも選択されていなければ空欄として扱います（<code class="docutils literal notranslate"><span class="pre">required</span></code> や <code class="docutils literal notranslate"><span class="pre">default</span></code> が効きます）</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">extract</span></code> は見出しにかけます。<code class="docutils literal notranslate"><span class="pre">type</span></code> は <code class="docutils literal notranslate"><span class="pre">string</span></code> だけです</p></li>
+<li><p>使えるのは 1 列か 1 行の範囲だけです</p></li>
+</ul>
+</section>
+<section id="keep-empty">
+<span id="空欄の位置を残すkeep_empty"></span><h3>空欄の位置を残す（<code class="docutils literal notranslate"><span class="pre">keep_empty</span></code>）<a class="headerlink" href="#keep-empty" title="Link to this heading">#</a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">range</span></code> / <code class="docutils literal notranslate"><span class="pre">size</span></code> は空欄を詰めるので、何番目のセルの値かは分かりません。設問ごとの点数欄のように並び順に意味があるときは、<code class="docutils literal notranslate"><span class="pre">keep_empty:</span> <span class="pre">true</span></code> を付けます。</p>
+<div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">scores</span>
+<span class="w">    </span><span class="nt">cell</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">range</span><span class="p">:</span><span class="w"> </span><span class="nv">C13</span><span class="p p-Indicator">:</span><span class="nv">C15</span><span class="p p-Indicator">}</span>
+<span class="w">    </span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">integer</span>
+<span class="w">    </span><span class="nt">keep_empty</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span><span class="w">      </span><span class="c1"># 5、空欄、3 → JSON は [5, null, 3]、CSV は「5; ; 3」</span>
+</pre></div>
+</div>
+<ul class="simple">
+<li><p>リストの長さは範囲のセル数と同じになります。複数列の範囲でも、列数から元の位置が分かります</p></li>
+<li><p>結合セルの左上以外は空欄として残ります</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">type:</span> <span class="pre">boolean</span></code> で <code class="docutils literal notranslate"><span class="pre">false_values</span></code> に <code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code> を入れると、空欄は <code class="docutils literal notranslate"><span class="pre">false</span></code> になります</p></li>
+<li><p>すべて空欄のときは <code class="docutils literal notranslate"><span class="pre">required</span></code> や <code class="docutils literal notranslate"><span class="pre">default</span></code> が効きます。どちらもなければ <code class="docutils literal notranslate"><span class="pre">null</span></code> が並びます</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">labels</span></code> とは一緒に使えません</p></li>
+</ul>
+</section>
+</section>
+<section id="file">
+<span id="ファイルから取得file"></span><h2>ファイルから取得（<code class="docutils literal notranslate"><span class="pre">file</span></code>）<a class="headerlink" href="#file" title="Link to this heading">#</a></h2>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>値</p></th>
+<th class="head"><p>例（<code class="docutils literal notranslate"><span class="pre">collected/営業部/12345_山田太郎.xlsx</span></code> を <code class="docutils literal notranslate"><span class="pre">collected</span></code> で指定）</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">stem</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">12345_山田太郎</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">name</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">12345_山田太郎.xlsx</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">parent</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">営業部</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">path</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">営業部/12345_山田太郎.xlsx</span></code>（入力として指定した位置からの相対パス）</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="findextractform-check">
+<span id="パターンfindextractform_check-で共通"></span><h2>パターン（<code class="docutils literal notranslate"><span class="pre">find</span></code>・<code class="docutils literal notranslate"><span class="pre">extract</span></code>・<code class="docutils literal notranslate"><span class="pre">form_check</span></code> で共通）<a class="headerlink" href="#findextractform-check" title="Link to this heading">#</a></h2>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>キー</p></th>
+<th class="head"><p>意味</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">match</span></code></p></td>
+<td><p>正規表現（部分一致。全体一致にしたいときは <code class="docutils literal notranslate"><span class="pre">^…$</span></code> か <code class="docutils literal notranslate"><span class="pre">full:</span> <span class="pre">true</span></code>）</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">text</span></code></p></td>
+<td><p>文字列。正規表現の記号を特別扱いせず、書いたとおりに照合する</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">full</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">true</span></code> なら値全体と一致するものだけ（既定 <code class="docutils literal notranslate"><span class="pre">false</span></code>）</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">group</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">extract</span></code> のみ。使うキャプチャグループの番号か名前。省略時はグループがあればグループ 1、なければ一致部分全体</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">on_no_match</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">extract</span></code> のみ。値があるのに一致しなかったときの扱い。<code class="docutils literal notranslate"><span class="pre">empty</span></code>（既定、空欄として扱う）か <code class="docutils literal notranslate"><span class="pre">error</span></code>（エラーにする）</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">extract</span></code> は空欄にはかけません。値があるのに一致しなかったときは、<code class="docutils literal notranslate"><span class="pre">on_no_match</span></code> の指定どおりに扱います。ただし <code class="docutils literal notranslate"><span class="pre">required:</span> <span class="pre">true</span></code> のフィールドでは常に「パターンに一致しません: '…'」のエラーにします（<code class="docutils literal notranslate"><span class="pre">on_no_match:</span> <span class="pre">empty</span></code> とは一緒に使えません）。</p>
+</section>
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="recipes.html"
+       title="前のページ">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">前へ</p>
+        <p class="prev-next-title">やりたいこと別の設定例</p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="cli.html"
+       title="次ページ">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">次へ</p>
+        <p class="prev-next-title">コマンドの使い方</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal" tabindex="-1"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item">
+<div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> このページでは
+  </div>
+  <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#form-check">想定外の用紙の検出（<code class="docutils literal notranslate"><span class="pre">form_check</span></code>）</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#key-on-duplicate">重複提出の検出（<code class="docutils literal notranslate"><span class="pre">key</span></code> / <code class="docutils literal notranslate"><span class="pre">on_duplicate</span></code>）</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id2">フィールドの項目</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#cell">セルから取得（<code class="docutils literal notranslate"><span class="pre">cell</span></code>）</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#labels">選ばれた選択肢を見出しで取り出す（<code class="docutils literal notranslate"><span class="pre">labels</span></code>）</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#keep-empty">空欄の位置を残す（<code class="docutils literal notranslate"><span class="pre">keep_empty</span></code>）</a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#file">ファイルから取得（<code class="docutils literal notranslate"><span class="pre">file</span></code>）</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#findextractform-check">パターン（<code class="docutils literal notranslate"><span class="pre">find</span></code>・<code class="docutils literal notranslate"><span class="pre">extract</span></code>・<code class="docutils literal notranslate"><span class="pre">form_check</span></code> で共通）</a></li>
+</ul>
+  </nav></div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item">
+
+  <p class="sphinx-version">
+    <a href="https://www.sphinx-doc.org/">Sphinx</a> 9.2.0 を使用して作成されました。
+  </p>
+</div>
+      
+    </div>
+  
+  
+  
+    <div class="footer-items__end">
+      
+        <div class="footer-item">
+<p class="theme-version">
+  <!-- # L10n: Setting the PST URL as an argument as this does not need to be localized -->
+  <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.25.0 で構築されています。
+</p></div>
+      
+    </div>
+  
+</div>
+
+  </footer>
+  </body>
+</html>
