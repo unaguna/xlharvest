@@ -363,3 +363,91 @@ def test_extract_result_is_stripped(book):
     p = book({"S": {"A1": "氏名: 山田 ／"}})
     assert one({"cell": "A1", "extract": {"match": r":(.*)／"}}, p) == "山田"
     assert one({"cell": "A1", "extract": {"match": r":(.*)／"}, "strip": False}, p) == " 山田 "
+
+
+# ---- labels（issue #8） ------------------------------------------------------
+
+CHOICES = {"B1": "1. 営業", "B2": "2. 分析", "B3": "3. 英語", "B4": "4. 発表"}
+
+
+def _labels(p, cell=None, **extra):
+    return one({"cell": {"range": "C1:C4", "labels": {"col": -1}, **(cell or {})}, **extra}, p)
+
+
+def test_labels_of_marked_cells(book):
+    p = book({"S": {**CHOICES, "C1": "×", "C2": "○", "C4": " ✓ "}})
+    assert _labels(p) == ["2. 分析", "4. 発表"]
+    assert _labels(p, extract={"match": r"^\d+\.\s*(.+)"}) == ["分析", "発表"]
+
+
+def test_labels_in_a_row_and_with_size_and_offset(book):
+    p = book({"S": {"A1": "分野", "B1": "営業", "C1": "分析", "D1": "英語", "B2": "○", "D2": "○"}})
+    assert one({"cell": {"range": "B2:D2", "labels": {"row": -1}}}, p) == ["営業", "英語"]
+    assert one({"cell": {"range": "B1:D1", "offset": {"row": 1}, "labels": {"row": -1}}}, p) == ["営業", "英語"]
+    cell = {"find": {"text": "分野"}, "offset": {"row": 1, "col": 1}, "size": {"cols": 3}, "labels": {"row": -1}}
+    assert one({"cell": cell}, p) == ["営業", "英語"]
+
+
+def test_labels_custom_values(book):
+    p = book({"S": {**CHOICES, "C1": "済", "C2": "未"}})
+    assert _labels(p, true_values=["済"], false_values=["未", ""]) == ["1. 営業"]
+
+
+def test_labels_nothing_selected(book):
+    p = book({"S": {**CHOICES, "C1": "×"}})
+    assert _labels(p) == []
+    assert _labels(p, default="なし") == ["なし"]
+    assert _labels(p, required=True).errors == [("v", "必須項目が空欄です")]
+
+
+def test_labels_errors(book):
+    r = _labels(book({"S": {**CHOICES, "C2": "△"}}))
+    assert r.errors == [("v", "セル C2 の記入が選択か非選択か判定できません: '△'")]
+    # 見出しが空でも、選択されていなければ構わない
+    p = book({"S": {"B1": "営業", "C1": "○"}})
+    assert _labels(p) == ["営業"]
+    r = _labels(book({"S": {"B1": "営業", "C2": "○"}}))
+    assert r.errors == [("v", "選択されたセル C2 の見出しが空です")]
+    r = _labels(book({"S": {**CHOICES, "C2": "○"}}), extract={"match": "^X"})
+    assert r.errors == [("v", "選択されたセル C2 の見出しが空です")]
+    r = _labels(book({"S": {"C1": "○"}}), cell={"labels": {"col": -3}})
+    assert "範囲外" in r.errors[0][1]
+
+
+def test_labels_with_merged_cells(book):
+    p = book({"S": {"A1": "営業", "C1": "○"}}, merges={"S": ["A1:B1"]})
+    assert _labels(p) == ["営業"]
+    # 記入欄自体が結合されていて、見出しの位置がその内側になる
+    p = book({"S": {"C1": "○", "E1": "営業"}}, merges={"S": ["C1:D1"]})
+    r = _labels(p, cell={"labels": {"col": 1}})
+    assert "同じ結合セルの内側" in r.errors[0][1]
+    assert _labels(p, cell={"labels": {"col": 2}}) == ["営業"]
+
+
+# ---- keep_empty（issue #8） --------------------------------------------------
+
+
+def test_keep_empty(book):
+    p = book({"S": {"A1": 5, "A3": 3, "B2": " "}})
+    assert one({"cell": {"range": "A1:A3"}, "type": "integer"}, p) == [5, 3]
+    assert one({"cell": {"range": "A1:A3"}, "type": "integer", "keep_empty": True}, p) == [5, None, 3]
+    assert one({"cell": {"address": "A1", "size": {"rows": 3}}, "keep_empty": True}, p) == ["5", None, "3"]
+    # 複数列は行優先の 1 列。空白だけのセルも空欄
+    assert one({"cell": {"range": "A1:B3"}, "keep_empty": True}, p) == ["5", None, None, None, "3", None]
+    assert one({"cell": {"range": "A1:A3"}, "keep_empty": True, "extract": {"match": "5"}}, p) == ["5", None, None]
+
+
+def test_keep_empty_all_blank(book):
+    p = book({"S": {"A1": 5}})
+    f = {"cell": {"range": "C1:C3"}, "keep_empty": True}
+    assert one(f, p) == [None, None, None]
+    assert one({**f, "default": "なし"}, p) == ["なし"]
+    assert one({**f, "required": True}, p).errors == [("v", "必須項目が空欄です")]
+
+
+def test_keep_empty_boolean(book):
+    p = book({"S": {"A1": "○", "A3": "×"}})
+    f = {"cell": {"range": "A1:A3"}, "type": "boolean", "keep_empty": True}
+    assert one(f, p) == [True, None, False]
+    assert one({**f, "false_values": ["×", ""]}, p) == [True, False, False]
+    assert one({**f, "cell": {"range": "C1:C2"}, "false_values": [""]}, p) == [False, False]

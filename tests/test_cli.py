@@ -599,3 +599,16 @@ def test_error_report_unwritable_or_same_as_output(setup, capsys):
     with pytest.raises(SystemExit) as e:
         main(["-c", str(cfg), "-o", str(out), "--error-report", str(out), str(d)])
     assert e.value.code == 2
+
+
+def test_include_hidden(setup):
+    tmp, cfg, d = setup
+    build_book(d / ".hidden" / "4.xlsx", {"S": {"A1": "隠し"}})
+    out = tmp / "a.json"
+
+    def names(*options):
+        assert main(["-c", str(cfg), "-o", str(out), *options, str(d)]) == 0
+        return {r["name"] for r in json.loads(out.read_text(encoding="utf-8"))}
+
+    assert names() == {"鈴木", "山田", "佐藤"}
+    assert names("--include-hidden") == {"鈴木", "山田", "佐藤", "隠し"}
