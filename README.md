@@ -31,7 +31,8 @@ xlharvest -c form.yaml -o answers.csv --on-error keep --error-report errors.csv 
 | `-c, --config` | 設定ファイル（必須） |
 | `-o, --output` | 出力先。省略時は標準出力 |
 | `-f, --format` | `csv` / `json`。省略時は出力ファイルの拡張子から判定（標準出力なら csv） |
-| 位置引数 | 入力ファイルまたはディレクトリ（複数可）。ディレクトリはサブフォルダも含めて中の `.xlsx` / `.xlsm` を対象にし、`~$` で始まる一時ファイルと、Mac で作った zip を展開したときにできる `__MACOSX` フォルダ・`._` で始まるファイルは除外。`*` などのワイルドカードは Windows のコマンドプロンプトでも使えます |
+| 位置引数 | 入力ファイルまたはディレクトリ（複数可）。ディレクトリはサブフォルダも含めて中の `.xlsx` / `.xlsm` を対象にし、`~$` で始まる一時ファイルと、Mac で作った zip を展開したときにできる `__MACOSX` フォルダ・`._` で始まるファイルは除外。名前が `.` で始まるファイル・フォルダも既定では除外（`--include-hidden`）。`*` などのワイルドカードは Windows のコマンドプロンプトでも使えます |
+| `--include-hidden` | ディレクトリとワイルドカードの指定で、名前が `.` で始まるファイル・フォルダも対象にする（下記） |
 | `--on-error` | `skip`（既定: 問題のあるファイルを飛ばして続行）/ `keep`（問題のあるファイルも、エラーの項目を空欄にして出力。下記）/ `fail`（最初のエラーで停止し、回答を出力しない）。どれも、最後にエラーの一覧を標準エラーに表示 |
 | `--error-report` | エラーの一覧を書き出す CSV ファイル（下記）。`--check` でも使えます |
 | `--on-duplicate` | 設定ファイルの `key` が同じ値のファイルが複数あったときの扱い。`error` / `warn`（下記）。省略時は設定ファイルの `on_duplicate` |
@@ -39,6 +40,20 @@ xlharvest -c form.yaml -o answers.csv --on-error keep --error-report errors.csv 
 | `--encoding` | 出力の文字コード（`--error-report` にも適用。こちらの既定は `utf-8-sig`）。既定は CSV をファイルに出すとき（`-o` のほか、`> out.csv` のようなリダイレクトも含む）は `utf-8-sig`（BOM 付きで Excel でも文字化けしない）、JSON と、端末やパイプへの出力は `utf-8` |
 
 終了コードは、すべて成功なら 0、エラーのあるファイルがあれば 1（`--on-error keep` で出力に残したときも）、設定ファイルや引数の誤りなら 2 です。
+
+### 隠しファイル・隠しフォルダ（`--include-hidden`）
+
+ディレクトリやワイルドカードで指定したときは、名前が `.` で始まるファイルと、`.` で始まるフォルダの中のファイルを除外します。`--include-hidden` を付けると対象になります。
+
+```sh
+xlharvest -c form.yaml -o answers.csv --include-hidden collected/
+xlharvest -c form.yaml -o answers.csv --include-hidden 'collected/*.xlsx'
+```
+
+- bash などのシェルは、ワイルドカードを `.` 始まりを除いて展開してから渡します。`--include-hidden` と一緒に使うときは、上の例のように引用符で囲んでください
+- `collected/.1.xlsx` のように直接指定したファイル、`.collected/` のように直接指定したフォルダ、`.*.xlsx` のように `.` を明記したワイルドカードは、オプションがなくても対象になります
+- `~$` や `._` で始まるファイルと `__MACOSX` フォルダは、オプションを付けても除外します
+- Windows の隠し属性は見ません。名前だけで判定します
 
 ### エラーのあるファイルも出力に残す（`--on-error keep`）
 

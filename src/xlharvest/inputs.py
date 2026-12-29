@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import glob
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import List, Optional
@@ -49,13 +50,47 @@ def _from_file(path: Path, display: str) -> InputFile:
     return InputFile(path, display, path.name)
 
 
-def _from_dir(root: Path) -> List[InputFile]:
-    found = [p for p in root.rglob("*") if p.is_file() and _is_target(p, p.relative_to(root).parts)]
+def _is_hidden(parts: tuple) -> bool:
+    return any(part.startswith(".") for part in parts)
+
+
+def _from_dir(root: Path, include_hidden: bool) -> List[InputFile]:
+    found = []
+    for p in root.rglob("*"):
+        # root 自体は利用者が指定したものなので、`.` で始まっていても除外しない
+        parts = p.relative_to(root).parts
+        if not include_hidden and _is_hidden(parts):
+            continue
+        if p.is_file() and _is_target(p, parts):
+            found.append(p)
     found.sort(key=lambda p: p.relative_to(root).as_posix())
     return [InputFile(p, str(p), p.relative_to(root).as_posix()) for p in found]
 
 
-def collect_inputs(args: List[str]) -> List[InputFile]:
+def _glob(pattern: str, include_hidden: bool) -> List[str]:
+    """ワイルドカードを展開する。
+
+    include_hidden が False でも、`.*.xlsx` のように `.` を明記した部分は `.` 始まりに一致する（glob の仕様）。
+    """
+    if not include_hidden:
+        return glob.glob(pattern, recursive=True)
+    if sys.version_info >= (3, 11):
+        return glob.glob(pattern, recursive=True, include_hidden=True)
+    # Python 3.10 の glob には include_hidden がないので、隠しファイルの判定を差し替えて同じ動作にする
+    original = glob._ishidden
+    glob._ishidden = lambda _: False
+    try:
+        return glob.glob(pattern, recursive=True)
+    finally:
+        glob._ishidden = original
+
+
+def collect_inputs(args: List[str], include_hidden: bool = False) -> List[InputFile]:
+    """入力の指定を展開する。
+
+    include_hidden は、ディレクトリ走査とワイルドカード展開で `.` 始まりのファイル・フォルダも対象にするか。
+    名前を直接指定したファイルは、これに関係なく対象にする。
+    """
     result: List[InputFile] = []
     seen = set()
 
@@ -69,13 +104,13 @@ def collect_inputs(args: List[str]) -> List[InputFile]:
     for arg in args:
         path = Path(arg)
         if path.is_dir():
-            for item in _from_dir(path):
+            for item in _from_dir(path, include_hidden):
                 add(item)
         elif path.is_file():
             add(_from_file(path, arg))
         elif any(ch in arg for ch in "*?["):
             # Windows のコマンドプロンプトはワイルドカードを展開しないので、ここで展開する
-            matches = sorted(glob.glob(arg, recursive=True))
+            matches = sorted(_glob(arg, include_hidden))
             files = [Path(m) for m in matches if Path(m).is_file() and _is_target(Path(m))]
             if not files:
                 add(InputFile(path, arg, path.name, error="一致するファイルがありません", missing=True))

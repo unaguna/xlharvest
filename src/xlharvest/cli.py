@@ -34,6 +34,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("inputs", nargs="+", metavar="INPUT",
                    help="入力ファイルまたはディレクトリ（ディレクトリは中の .xlsx / .xlsm をサブフォルダも含めて対象にする）")
+    p.add_argument("--include-hidden", action="store_true",
+                   help="ディレクトリとワイルドカードの指定で、名前が . で始まるファイル・フォルダも対象にする（既定では除外）")
     p.add_argument("-c", "--config", required=True, help="設定ファイル（YAML）")
     p.add_argument("-o", "--output", help="出力先。省略時は標準出力")
     p.add_argument("-f", "--format", choices=["csv", "json"],
@@ -162,7 +164,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             _err(f"  - {line}")
         return EXIT_USAGE
 
-    inputs = collect_inputs(args.inputs)
+    inputs = collect_inputs(args.inputs, include_hidden=args.include_hidden)
     if not inputs:
         _err("対象のファイルがありません")
         return EXIT_FILE_ERRORS
