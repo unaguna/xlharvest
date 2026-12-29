@@ -87,3 +87,7 @@ python -m http.server -d docs/_build/html
 - `main` は最新のリリース版です。次のバージョンを出すときに `develop` を `main` へマージし、`v0.1.0` の形式のタグを付けます
 - バージョン番号は `pyproject.toml` と `src/xlharvest/__init__.py` の両方を更新します
 - 利用者に影響する変更は `docs/changelog.md` の「未リリース」に書き、リリースするときに見出しをバージョン番号と日付に変えます
+
+## ライセンス
+
+[MIT License](LICENSE)

@@ -13,6 +13,7 @@
 - 想定した用紙かどうかを確認する [`form_check`](config.md#想定外の用紙の検出form_check)（[#17](https://github.com/unaguna/xlharvest/issues/17)）
 - 選ばれた選択肢を見出しで取り出す [`labels`](config.md#選ばれた選択肢を見出しで取り出すlabels) と、空欄の位置を残す [`keep_empty`](config.md#空欄の位置を残すkeep_empty)（[#8](https://github.com/unaguna/xlharvest/issues/8)）
 - このドキュメントサイト
+- ライセンス（[MIT License](https://github.com/unaguna/xlharvest/blob/develop/LICENSE)）
 
 ## 0.1.0（2026-12-23）
 
