@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import warnings
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
@@ -14,7 +15,7 @@ from openpyxl.xml.constants import SHEET_MAIN_NS
 from openpyxl.worksheet.worksheet import Worksheet
 
 from .config import MAX_COL, MAX_ROW, Bounds, CellSource, Find, SheetSpec, parse_range_ref
-from .convert import to_text
+from .convert import to_text, with_format
 from .errors import HarvestError
 
 
@@ -74,14 +75,18 @@ class Book:
     # ---- reading -----------------------------------------------------------
 
     def value(self, ws: Worksheet, row: int, col: int) -> Any:
-        """1 つのセルの値。結合セルの一部なら、結合範囲の左上の値。"""
+        """1 つのセルの値。結合セルの一部なら、結合範囲の左上の値。
+
+        表示形式で見た目が変わるセルは Displayed を返す。
+        """
         merged = self.merged_bounds(ws, row, col)
         if merged is not None:
             row, col = merged[0], merged[1]
-        v = ws.cell(row=row, column=col).value
-        if v is None:
+        cell = ws.cell(row=row, column=col)
+        if cell.value is None:
             self._check_cached(ws, [(row, col)])
-        return v
+            return None
+        return _shown(cell)
 
     def values(self, ws: Worksheet, bounds: Bounds) -> List[Any]:
         """範囲内のセルの値を行優先で並べる（結合セルの左上以外は空になる）。"""
@@ -89,9 +94,10 @@ class Book:
         result: List[Any] = []
         empty: List[Tuple[int, int]] = []
         for r_off, row in enumerate(
-            ws.iter_rows(min_row=r1, min_col=c1, max_row=r2, max_col=c2, values_only=True)
+            ws.iter_rows(min_row=r1, min_col=c1, max_row=r2, max_col=c2)
         ):
-            for c_off, v in enumerate(row):
+            for c_off, cell in enumerate(row):
+                v = _shown(cell)
                 if v is None:
                     empty.append((r1 + r_off, c1 + c_off))
                 result.append(v)
@@ -155,9 +161,10 @@ class Book:
             r1, c1, r2, c2 = ws.min_row, ws.min_column, ws.max_row, ws.max_column
         hits: List[Tuple[int, int]] = []
         for r_off, row in enumerate(
-            ws.iter_rows(min_row=r1, min_col=c1, max_row=r2, max_col=c2, values_only=True)
+            ws.iter_rows(min_row=r1, min_col=c1, max_row=r2, max_col=c2)
         ):
-            for c_off, v in enumerate(row):
+            for c_off, cell in enumerate(row):
+                v = _shown(cell)
                 if v is None:
                     continue
                 text = to_text(v)
@@ -241,6 +248,14 @@ class Book:
         bounds = (row, col, row + rows - 1, col + cols - 1)
         _check_bounds(bounds)
         return ws, bounds
+
+
+def _shown(cell: Any) -> Any:
+    """表示形式を反映したセルの値。"""
+    v = cell.value
+    if isinstance(v, (int, float, dt.timedelta)):  # 表示形式の参照は遅いので、関係する値だけ
+        return with_format(v, cell.number_format)
+    return v
 
 
 def _inside(bounds: Bounds, row: int, col: int) -> bool:
