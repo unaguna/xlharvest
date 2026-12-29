@@ -458,11 +458,11 @@
   <section id="id1">
 <span id="変更履歴"></span><h1>変更履歴<a class="headerlink" href="#id1" title="Link to this heading">#</a></h1>
 <section id="id2">
-<span id="未リリース"></span><h2>未リリース<a class="headerlink" href="#id2" title="Link to this heading">#</a></h2>
+<span id="0202026-12-29"></span><h2>0.2.0（2026-12-29）<a class="headerlink" href="#id2" title="Link to this heading">#</a></h2>
 <section id="id3">
 <span id="結果が変わる変更"></span><h3>結果が変わる変更<a class="headerlink" href="#id3" title="Link to this heading">#</a></h3>
 <ul class="simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">type:</span> <span class="pre">string</span></code>（既定）のフィールドで、数値のセルを Excel の表示形式どおりの文字列にするようになりました。たとえば <code class="docutils literal notranslate"><span class="pre">00000</span></code> の書式で「00123」と見えるセルは、<code class="docutils literal notranslate"><span class="pre">123</span></code> ではなく <code class="docutils literal notranslate"><span class="pre">00123</span></code> になります。中身の値が必要な項目には <code class="docutils literal notranslate"><span class="pre">type:</span> <span class="pre">number</span></code> か <code class="docutils literal notranslate"><span class="pre">integer</span></code> を指定してください（<a class="reference internal" href="output.html#id2"><span class="std std-ref">数値の表示形式</span></a>、<a class="reference external" href="https://github.com/unaguna/xlharvest/issues/9">#9</a>）</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">type:</span> <span class="pre">string</span></code>（既定）のフィールドで、数値のセルを Excel の表示形式どおりの文字列にするようになりました。たとえば <code class="docutils literal notranslate"><span class="pre">00000</span></code> の書式で「00123」と見えるセルは、<code class="docutils literal notranslate"><span class="pre">123</span></code> ではなく <code class="docutils literal notranslate"><span class="pre">00123</span></code> になります。<code class="docutils literal notranslate"><span class="pre">extract</span></code> と <code class="docutils literal notranslate"><span class="pre">find</span></code> も同じ文字列で照合します。中身の値が必要な項目には <code class="docutils literal notranslate"><span class="pre">type:</span> <span class="pre">number</span></code> か <code class="docutils literal notranslate"><span class="pre">integer</span></code> を指定してください（<a class="reference internal" href="output.html#id2"><span class="std std-ref">数値の表示形式</span></a>、<a class="reference external" href="https://github.com/unaguna/xlharvest/issues/9">#9</a>）</p></li>
 <li><p>数値を Excel と同じ有効 15 桁に丸めるようになりました（<a class="reference external" href="https://github.com/unaguna/xlharvest/issues/9">#9</a>）</p></li>
 <li><p>ディレクトリやワイルドカードで指定したとき、名前が <code class="docutils literal notranslate"><span class="pre">.</span></code> で始まるファイルとフォルダを除外するようになりました。対象にするには <code class="docutils literal notranslate"><span class="pre">--include-hidden</span></code> を付けます（<a class="reference external" href="https://github.com/unaguna/xlharvest/issues/22">#22</a>）</p></li>
 </ul>
@@ -521,7 +521,7 @@
   </div>
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id2">未リリース</a><ul class="nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id2">0.2.0（2026-12-29）</a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id3">結果が変わる変更</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id4">追加</a></li>
 </ul>
