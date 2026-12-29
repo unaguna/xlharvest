@@ -37,6 +37,11 @@ def harvest_file(config: Config, inp: InputFile) -> FileResult:
             book = Book(inp.path)
         except HarvestError as e:
             errors.append((None, str(e)))
+    if book is not None:
+        mismatches = check_form(config, book)
+        if mismatches:
+            errors.extend((None, reason) for reason in mismatches)
+            book = None  # 別の用紙から読んだ値は当てにならないので、セルは読まない
 
     record: Dict[str, Any] = {}
     if config.source_field is not None:
@@ -44,7 +49,7 @@ def harvest_file(config: Config, inp: InputFile) -> FileResult:
     for f in config.fields:
         record[f.name] = [] if f.is_list else None
         if book is None and isinstance(f.source, CellSource):
-            continue  # 開けなくても、ファイル名などから取れるフィールドは埋める
+            continue  # 開けない・用紙が違うときも、ファイル名などから取れるフィールドは埋める
         try:
             if isinstance(f.source, CellSource) and f.source.labels is not None:
                 assert book is not None
@@ -54,6 +59,25 @@ def harvest_file(config: Config, inp: InputFile) -> FileResult:
         except HarvestError as e:
             errors.append((f.name, str(e)))
     return FileResult(inp, record, errors)
+
+
+def check_form(config: Config, book: Book) -> List[str]:
+    """form_check に合わない理由を並べる。想定した用紙なら空。"""
+    reasons: List[str] = []
+    for check in config.form_check:
+        try:
+            ws, (row, col, _, _) = book.locate(check.source, config.sheet)
+            text = conv.to_text(book.value(ws, row, col)).strip()
+        except HarvestError as e:
+            reasons.append(f"想定した用紙か確認できません: {e}")
+            continue
+        if check.expect.match(text) is None:
+            actual = f"実際の値: {text!r}" if text else "空欄です"
+            reasons.append(
+                f"想定した用紙ではありません: シート {ws.title!r} のセル {cell_name(row, col)} が "
+                f"{check.expect.source!r} に一致しません（{actual}）"
+            )
+    return reasons
 
 
 def acquire(f: FieldDef, book: Optional[Book], inp: InputFile, config: Config) -> Any:

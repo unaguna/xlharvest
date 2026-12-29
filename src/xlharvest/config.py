@@ -124,6 +124,14 @@ class FieldDef:
         return isinstance(self.source, CellSource) and self.source.is_list
 
 
+@dataclass(frozen=True)
+class FormCheck:
+    """想定した用紙かどうかの確認項目。セルの値が expect に一致すること。"""
+
+    source: CellSource
+    expect: Pattern
+
+
 @dataclass
 class Config:
     fields: List[FieldDef]
@@ -133,6 +141,7 @@ class Config:
     key: List[str] = field(default_factory=list)
     """回答者を識別するフィールド名（複合キーなら複数）。空なら重複を調べない。"""
     on_duplicate: str = "error"
+    form_check: List[FormCheck] = field(default_factory=list)
 
     @property
     def columns(self) -> List[str]:
@@ -186,7 +195,7 @@ class _Parser:
             self.err("tables", "明細表（tables）は v1 では未対応です")
         self.check_keys(
             "", {k: v for k, v in data.items() if k != "tables"},
-            ("version", "sheet", "source_field", "list_separator", "key", "on_duplicate", "fields"),
+            ("version", "sheet", "source_field", "list_separator", "key", "on_duplicate", "form_check", "fields"),
         )
 
         version = data.get("version", 1)
@@ -229,6 +238,8 @@ class _Parser:
                             "読むシートが決まりません。最上位の sheet か、このフィールドの cell.sheet を指定してください",
                         )
 
+        form_check = self.parse_form_check(data["form_check"], data.get("sheet")) if "form_check" in data else []
+
         key = self.parse_key(data.get("key"), fields)
         on_duplicate = data.get("on_duplicate", "error")
         if on_duplicate not in ON_DUPLICATE:
@@ -239,8 +250,49 @@ class _Parser:
 
         return Config(
             fields=fields, sheet=sheet, source_field=source_field, list_separator=list_separator,
-            key=key, on_duplicate=on_duplicate,
+            key=key, on_duplicate=on_duplicate, form_check=form_check,
         )
+
+    def parse_form_check(self, value: Any, default_sheet: Any) -> List[FormCheck]:
+        if not isinstance(value, list) or not value:
+            self.err("form_check", "確認項目（cell と expect）を 1 つ以上、リストで指定してください")
+            return []
+        checks: List[FormCheck] = []
+        for i, raw in enumerate(value):
+            where = f"form_check[{i}]"
+            if not isinstance(raw, dict):
+                self.err(where, "{cell: セル, expect: 期待する値} の形で指定してください")
+                continue
+            self.check_keys(where, raw, ("cell", "expect"))
+            missing = [k for k in ("cell", "expect") if k not in raw]
+            if missing:
+                self.err(where, f"{' と '.join(missing)} を指定してください")
+            source = self.parse_cell(f"{where}.cell", raw["cell"]) if "cell" in raw else None
+            expect = self.parse_expect(f"{where}.expect", raw["expect"]) if "expect" in raw else None
+            if source is not None and source.is_list:
+                self.err(f"{where}.cell", "range / size は使えません。セルを 1 つ指定してください")
+                continue
+            if source is not None and source.sheet is None and default_sheet is None:
+                self.err(
+                    f"{where}.cell",
+                    "読むシートが決まりません。最上位の sheet か、この項目の cell.sheet を指定してください",
+                )
+                continue
+            if source is not None and expect is not None:
+                checks.append(FormCheck(source, expect))
+        return checks
+
+    def parse_expect(self, where: str, value: Any) -> Optional[Pattern]:
+        """値をそのまま書けば全体一致、マッピングなら find などと同じパターン。"""
+        if isinstance(value, dict):
+            return self.parse_pattern(where, value, allow_group=False)
+        # 2.10 や日付は YAML が読んだ時点で書いたとおりの文字列に戻せないので、引用符を求める
+        text = str(value) if _is_int(value) else value
+        if not isinstance(text, str) or not text.strip():
+            self.err(where, "空でない文字列（引用符で囲む）か、{match: 正規表現} / {text: 文字列} を指定してください")
+            return None
+        text = text.strip()  # セルの値も前後の空白を除いて比べる
+        return Pattern(regex=re.compile(re.escape(text)), source=text, full=True)
 
     def parse_key(self, value: Any, fields: List[FieldDef]) -> List[str]:
         if value is None:
