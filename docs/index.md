@@ -18,15 +18,21 @@ xlharvest -c form.yaml -o answers.csv collected/
 ## 目次
 
 - [インストール](install.md)
+- [チュートリアル](tutorial.md)：サンプルの回答用紙で、設定ファイル作りから CSV の出力までを試します。
+- [やりたいこと別の設定例](recipes.md)：用紙の形や目的から探せます。
 - [設定ファイル](config.md)：どのセルをどのフィールドとして読むかの書き方です。
 - [コマンドの使い方](cli.md)：オプション、エラー時の扱い、終了コードです。
 - [出力の形式](output.md)：CSV と JSON の違い、数値の表示形式です。
+- [変更履歴](changelog.md)
 
 ```{toctree}
 :hidden:
 
 install
+tutorial
+recipes
 config
 cli
 output
+changelog
 ```
