@@ -1,10 +1,10 @@
 # 変更履歴
 
-## 未リリース
+## 0.2.0（2026-12-29）
 
 ### 結果が変わる変更
 
-- `type: string`（既定）のフィールドで、数値のセルを Excel の表示形式どおりの文字列にするようになりました。たとえば `00000` の書式で「00123」と見えるセルは、`123` ではなく `00123` になります。中身の値が必要な項目には `type: number` か `integer` を指定してください（[数値の表示形式](output.md#数値の表示形式)、[#9](https://github.com/unaguna/xlharvest/issues/9)）
+- `type: string`（既定）のフィールドで、数値のセルを Excel の表示形式どおりの文字列にするようになりました。たとえば `00000` の書式で「00123」と見えるセルは、`123` ではなく `00123` になります。`extract` と `find` も同じ文字列で照合します。中身の値が必要な項目には `type: number` か `integer` を指定してください（[数値の表示形式](output.md#数値の表示形式)、[#9](https://github.com/unaguna/xlharvest/issues/9)）
 - 数値を Excel と同じ有効 15 桁に丸めるようになりました（[#9](https://github.com/unaguna/xlharvest/issues/9)）
 - ディレクトリやワイルドカードで指定したとき、名前が `.` で始まるファイルとフォルダを除外するようになりました。対象にするには `--include-hidden` を付けます（[#22](https://github.com/unaguna/xlharvest/issues/22)）
 
