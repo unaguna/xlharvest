@@ -5,6 +5,10 @@ sheet: 回答用紙          # 既定のシート
 source_field: _file      # 元ファイルのパスを入れるフィールド
 key: employee_id         # 同じ社員番号のファイルが複数あればエラーにする
 
+form_check:              # 別の用紙や古い版が混ざっていたらエラーにする
+  - cell: A1
+    expect: 社員アンケート 回答用紙
+
 fields:
   # ===== ファイルから取得 =====
   - name: employee_id    # 12345_山田太郎.xlsx → 12345
