@@ -95,7 +95,7 @@ def test_true_is_not_one(compare):
 def test_differences_without_meaning_are_ignored(compare):
     def edit(wb, ws):
         ws["H6"] = 0.1 + 0.2
-        ws["H7"] = "一行目\r\n二行目"
+        ws["H7"] = "一行目_x000D_\n二行目"  # Excel のファイルの中での CR LF の書き方
         ws["H5"].number_format = "0"  # 日付でなく数値として読まれる
         ws["G9"] = ""
     assert compare(edit).changes == []
