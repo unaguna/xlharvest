@@ -9,6 +9,8 @@ form_check:              # 別の用紙や古い版が混ざっていたらエ�
   - cell: A1
     expect: 社員アンケート 回答用紙
 
+template: 原本.xlsx       # 配布した原本。記入欄以外が変わっていたら警告する
+
 fields:
   # ===== ファイルから取得 =====
   - name: employee_id    # 12345_山田太郎.xlsx → 12345

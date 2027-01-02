@@ -148,6 +148,20 @@ form_check:
     expect: 2026年度 調査票 v2
 ```
 
+### 見出しや数式を書き換えられていないか確かめる
+
+配布した原本を設定ファイルと同じフォルダーに置いて、ファイル名を書きます。記入欄（`fields` が読むセル）以外の変更を警告します（[詳細](config.md#記入欄以外の変更の検出template)）。
+
+```yaml
+template: 原本.xlsx
+```
+
+変更の一覧は CSV に書き出せます。
+
+```sh
+xlharvest -c form.yaml --check --change-report changes.csv collected/
+```
+
 ### 同じ人が 2 回提出していたら知らせる
 
 `error` なら重複したファイルをすべてエラーにし、`warn` なら警告を出してすべて出力します。

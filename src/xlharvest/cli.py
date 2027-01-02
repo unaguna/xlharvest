@@ -11,11 +11,12 @@ from pathlib import Path
 from typing import List, Optional, Sequence
 
 from . import __version__
-from .config import load_config
+from .config import Config, load_config
 from .errors import ConfigError
 from .harvest import FileResult, find_duplicates, harvest_file, mark_duplicates
 from .inputs import collect_inputs
-from .output import to_csv, to_error_csv, to_json
+from .output import to_change_csv, to_csv, to_error_csv, to_json
+from .template import Template, change_lines
 
 EXIT_OK = 0
 EXIT_FILE_ERRORS = 1
@@ -46,6 +47,8 @@ def build_parser() -> argparse.ArgumentParser:
                         "fail: 最初のエラーで停止")
     p.add_argument("--error-report", metavar="CSV",
                    help="エラーの一覧（ファイル・フィールド・理由）を書き出す CSV ファイル。--check でも使える")
+    p.add_argument("--change-report", metavar="CSV",
+                   help="記入欄以外の変更の一覧を書き出す CSV ファイル（設定ファイルの template が必要）。--check でも使える")
     p.add_argument("--on-duplicate", choices=["error", "warn"],
                    help="設定ファイルの key が同じ値のファイルが複数あったときの扱い。"
                         "error: 該当ファイルをすべてエラーにする / warn: 警告だけ出してすべて出力する。"
@@ -119,6 +122,32 @@ def _try_write(data: str, output: Optional[str], encoding: str) -> bool:
     return True
 
 
+def _change_warnings(config: Config, results: List[FileResult]) -> List[str]:
+    """記入欄以外の変更の警告。on_change: error ならエラーとして知らせるので出さない。"""
+    if config.template is None or config.template.on_change != "warn":
+        return []
+    lines: List[str] = []
+    for r in results:
+        if r.changes:
+            lines.append(f"警告: {r.input.display}: 記入欄以外が {len(r.changes)} か所変わっています")
+            lines.extend(f"  - {line}" for line in change_lines(r.changes))
+    return lines
+
+
+def _write_reports(results: List[FileResult], args: argparse.Namespace) -> bool:
+    return _write_report(results, args) and _write_change_report(results, args)
+
+
+def _write_change_report(results: List[FileResult], args: argparse.Namespace) -> bool:
+    if args.change_report is None:
+        return True
+    rows = [(r.input.display, c) for r in results for c in r.changes]
+    if not _try_write(to_change_csv(rows), args.change_report, args.encoding or "utf-8-sig"):
+        return False
+    _err(f"記入欄以外の変更の一覧 {len(rows)} 件を {args.change_report} に出力しました")
+    return True
+
+
 def _write_report(results: List[FileResult], args: argparse.Namespace) -> bool:
     """--error-report の CSV を書く。エラーがなくても、前回の内容が残らないよう見出しだけ書く。"""
     if args.error_report is None:
@@ -152,17 +181,25 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     except LookupError:
         parser.error(f"不明な文字コードです: {encoding}")
 
-    if args.error_report is not None and args.output is not None:
-        if Path(args.error_report).resolve() == Path(args.output).resolve():
-            parser.error("--error-report と -o に同じファイルは指定できません")
+    outputs = [(name, value) for name, value in (
+        ("--error-report", args.error_report), ("--change-report", args.change_report), ("-o", args.output),
+    ) if value is not None]
+    for i, (name, value) in enumerate(outputs):
+        for other, other_value in outputs[i + 1:]:
+            if Path(value).resolve() == Path(other_value).resolve():
+                parser.error(f"{name} と {other} に同じファイルは指定できません")
 
     try:
         config = load_config(args.config)
+        template = Template(config) if config.template is not None else None
     except ConfigError as e:
         _err(f"設定ファイル {args.config} に誤りがあります:")
         for line in e.errors:
             _err(f"  - {line}")
         return EXIT_USAGE
+
+    if args.change_report is not None and template is None:
+        parser.error("--change-report を使うには、設定ファイルに template を指定してください")
 
     inputs = collect_inputs(args.inputs, include_hidden=args.include_hidden)
     if not inputs:
@@ -180,14 +217,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                      f"設定ファイルで {ERRORS_COLUMN} という名前は使えません")
 
     if args.check:
-        return _check(config, inputs, args)
+        return _check(config, inputs, args, template)
 
     results: List[FileResult] = []
     for inp in inputs:
-        result = harvest_file(config, inp)
+        result = harvest_file(config, inp, template)
         results.append(result)
         if not result.ok and args.on_error == "fail":
-            return _abort(results, args)
+            return _abort(config, results, args)
 
     duplicates = find_duplicates(config, results, include_errors=keep)
     if config.on_duplicate == "warn":
@@ -196,11 +233,13 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     elif duplicates:
         mark_duplicates(duplicates)
         if args.on_error == "fail":
-            return _abort(results, args)
+            return _abort(config, results, args)
 
+    for line in _change_warnings(config, results):
+        _err(line)
     # 出力に失敗してもエラーの内容は分かるよう、先に表示する
     _print_errors(results)
-    if not _write_report(results, args):
+    if not _write_reports(results, args):
         return EXIT_USAGE
 
     columns = config.columns
@@ -232,9 +271,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     return EXIT_FILE_ERRORS
 
 
-def _abort(results: List[FileResult], args: argparse.Namespace) -> int:
+def _abort(config: Config, results: List[FileResult], args: argparse.Namespace) -> int:
+    for line in _change_warnings(config, results):
+        _err(line)
     _print_errors(results)
-    written = _write_report(results, args)
+    written = _write_reports(results, args)
     _err("エラーがあったため中断しました（回答は出力していません）")
     return EXIT_FILE_ERRORS if written else EXIT_USAGE
 
@@ -244,8 +285,8 @@ def _duplicate_line(dup) -> str:
     return f"キー {dup.key} が {len(dup.results)} 件のファイルで重複しています: {files}"
 
 
-def _check(config, inputs, args) -> int:
-    results = [harvest_file(config, inp) for inp in inputs]
+def _check(config, inputs, args, template) -> int:
+    results = [harvest_file(config, inp, template) for inp in inputs]
     duplicates = find_duplicates(config, results, include_errors=args.on_error == "keep")
     warn = config.on_duplicate == "warn"
     if not warn:
@@ -262,7 +303,9 @@ def _check(config, inputs, args) -> int:
     if warn:
         for dup in duplicates:
             print(f"警告: {_duplicate_line(dup)}")
+    for line in _change_warnings(config, results):
+        print(line)
     print(f"{len(inputs)} 件中 OK {len(inputs) - failed} 件、エラー {failed} 件")
-    if not _write_report(results, args):
+    if not _write_reports(results, args):
         return EXIT_USAGE
     return EXIT_FILE_ERRORS if failed else EXIT_OK
