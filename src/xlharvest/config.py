@@ -17,7 +17,7 @@ FILE_PARTS = ("stem", "name", "parent", "path")
 SOURCE_KEYS = ("cell", "file")
 ON_NO_MATCH = ("empty", "error")
 ON_DUPLICATE = ("error", "warn")
-LOCATOR_KEYS = ("address", "defined_name", "find", "range")
+LOCATOR_KEYS = ("at", "find", "range")
 
 MAX_ROW = 1048576
 MAX_COL = 16384
@@ -27,6 +27,8 @@ Bounds = Tuple[int, int, int, int]
 SheetSpec = Union[str, int, None]
 
 _CELL_RE = re.compile(r"^\$?([A-Za-z]{1,3})\$?([1-9][0-9]*)$")
+# 名前の定義に使えない文字。使えるかどうかが確かでない文字は通し、ブックを読むときに確かめる
+_NOT_NAME_RE = re.compile(r"""^[0-9.?]|[\s!"#$%&'()*+,\-/:;<=>@\[\]^`{|}~：]""")
 
 
 def parse_cell_ref(text: str) -> Tuple[int, int]:
@@ -54,6 +56,43 @@ def parse_range_ref(text: str) -> Bounds:
     raise ValueError(f"セル範囲として読めません: {text!r}")
 
 
+def parse_cell_or_name(text: str) -> Union[Tuple[int, int], str]:
+    """セル番地なら (row, col)、それ以外は名前の定義とみなして名前を返す。
+
+    番地の形をした名前は Excel で付けられないので、両者は文字列だけで区別できる。
+    """
+    try:
+        return parse_cell_ref(text)
+    except ValueError:
+        return _parse_name(text)
+
+
+def parse_range_or_name(text: str) -> Union[Bounds, str]:
+    """範囲の番地なら Bounds、それ以外は名前の定義とみなして名前を返す。"""
+    try:
+        return parse_range_ref(text)
+    except ValueError:
+        if ":" in text:
+            raise
+        return _parse_name(text)
+
+
+def _parse_name(text: str) -> str:
+    name = text.strip()
+    if not name or _NOT_NAME_RE.search(name):
+        raise ValueError(f"セル番地としても名前としても読めません: {text!r}")
+    return name
+
+
+def labels_problem(offset: Tuple[int, int], rows: int, cols: int) -> Optional[str]:
+    """rows×cols の範囲に labels を使えない理由。使えるなら None。"""
+    if rows > 1 and cols > 1:
+        return "1 列か 1 行の範囲でだけ使えます"
+    if abs(offset[0]) < rows and abs(offset[1]) < cols:
+        return "見出しの位置が、読み取る範囲と重なっています"
+    return None
+
+
 @dataclass(frozen=True)
 class Pattern:
     regex: "re.Pattern[str]"
@@ -77,17 +116,19 @@ class Pattern:
 @dataclass(frozen=True)
 class Find:
     pattern: Pattern
-    within: Optional[Bounds] = None
+    within: Union[Bounds, str, None] = None
+    """検索範囲か、名前の定義の名前。"""
     nth: Optional[int] = None
 
 
 @dataclass(frozen=True)
 class CellSource:
     sheet: SheetSpec = None
-    address: Optional[Tuple[int, int]] = None
-    defined_name: Optional[str] = None
+    at: Union[Tuple[int, int], str, None] = None
+    """セルの (row, col) か、名前の定義の名前。"""
     find: Optional[Find] = None
-    range: Optional[Bounds] = None
+    range: Union[Bounds, str, None] = None
+    """範囲か、名前の定義の名前。"""
     offset: Tuple[int, int] = (0, 0)
     offset_from: str = "start"
     size: Optional[Tuple[int, int]] = None
@@ -475,12 +516,12 @@ class _Parser:
                 self.err(where, "範囲を取るときは {range: " + value + "} と書いてください")
                 return None
             try:
-                return CellSource(address=parse_cell_ref(value))
+                return CellSource(at=parse_cell_or_name(value))
             except ValueError as e:
                 self.err(where, str(e))
                 return None
         if not isinstance(value, dict):
-            self.err(where, "セル番地（例 C3）か、address / defined_name / find / range を含むマッピングを指定してください")
+            self.err(where, "セル番地（例 C3）か名前、または at / find / range を含むマッピングを指定してください")
             return None
 
         self.check_keys(where, value, LOCATOR_KEYS + ("offset", "offset_from", "size", "labels", "sheet"))
@@ -492,25 +533,22 @@ class _Parser:
         ok = True
         kwargs: Dict[str, Any] = {}
 
-        if kind == "address":
+        if kind == "at":
+            at = value["at"]
             try:
-                if not isinstance(value["address"], str):
-                    raise ValueError("セル番地を文字列で指定してください")
-                kwargs["address"] = parse_cell_ref(value["address"])
+                if not isinstance(at, str):
+                    raise ValueError("セル番地か名前を文字列で指定してください（例 C3）")
+                if ":" in at:
+                    raise ValueError("セルを 1 つ指定してください。範囲を取るときは at の代わりに range を使ってください")
+                kwargs["at"] = parse_cell_or_name(at)
             except ValueError as e:
-                self.err(f"{where}.address", str(e))
+                self.err(f"{where}.at", str(e))
                 ok = False
-        elif kind == "defined_name":
-            dn = value["defined_name"]
-            if not isinstance(dn, str) or not dn:
-                self.err(f"{where}.defined_name", "名前を文字列で指定してください")
-                ok = False
-            kwargs["defined_name"] = dn
         elif kind == "range":
             try:
                 if not isinstance(value["range"], str):
-                    raise ValueError("範囲を文字列で指定してください（例 C20:C24）")
-                kwargs["range"] = parse_range_ref(value["range"])
+                    raise ValueError("範囲の番地か名前を文字列で指定してください（例 C20:C24）")
+                kwargs["range"] = parse_range_or_name(value["range"])
             except ValueError as e:
                 self.err(f"{where}.range", str(e))
                 ok = False
@@ -579,7 +617,7 @@ class _Parser:
         return CellSource(**kwargs) if ok else None
 
     def parse_labels(
-        self, where: str, value: Any, range_: Optional[Bounds], size: Optional[Tuple[int, int]]
+        self, where: str, value: Any, range_: Union[Bounds, str, None], size: Optional[Tuple[int, int]]
     ) -> Optional[Tuple[int, int]]:
         if not isinstance(value, dict):
             self.err(where, "{row: 下へ, col: 右へ} の形で指定してください")
@@ -589,17 +627,17 @@ class _Parser:
         if not _is_int(row) or not _is_int(col):
             self.err(where, "row / col は整数で指定してください")
             return None
+        if isinstance(range_, str):
+            return row, col  # 大きさはブックごとに決まるので、読むときに確かめる
         if range_ is not None:
             rows, cols = range_[2] - range_[0] + 1, range_[3] - range_[1] + 1
         elif size is not None:
             rows, cols = size
         else:
             return None  # range / size の誤りは報告済み
-        if rows > 1 and cols > 1:
-            self.err(where, "1 列か 1 行の範囲でだけ使えます")
-            return None
-        if abs(row) < rows and abs(col) < cols:
-            self.err(where, "見出しの位置が、読み取る範囲と重なっています")
+        problem = labels_problem((row, col), rows, cols)
+        if problem is not None:
+            self.err(where, problem)
             return None
         return row, col
 
@@ -613,8 +651,8 @@ class _Parser:
         if "within" in value:
             try:
                 if not isinstance(value["within"], str):
-                    raise ValueError("範囲を文字列で指定してください（例 A1:H30）")
-                within = parse_range_ref(value["within"])
+                    raise ValueError("範囲の番地か名前を文字列で指定してください（例 A1:H30）")
+                within = parse_range_or_name(value["within"])
             except ValueError as e:
                 self.err(f"{where}.within", str(e))
                 ok = False
