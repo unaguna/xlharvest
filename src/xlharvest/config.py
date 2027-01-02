@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple, Union
 
@@ -17,6 +17,7 @@ FILE_PARTS = ("stem", "name", "parent", "path")
 SOURCE_KEYS = ("cell", "file")
 ON_NO_MATCH = ("empty", "error")
 ON_DUPLICATE = ("error", "warn")
+ON_CHANGE = ("warn", "error")
 LOCATOR_KEYS = ("at", "find", "range")
 
 MAX_ROW = 1048576
@@ -173,6 +174,24 @@ class FormCheck:
     expect: Pattern
 
 
+@dataclass(frozen=True)
+class IgnoreRange:
+    """原本と違っていても報告しない範囲。"""
+
+    range: Union[Bounds, str]
+    """範囲か、名前の定義の名前。"""
+    sheet: SheetSpec = None
+
+
+@dataclass(frozen=True)
+class TemplateSpec:
+    """配布した原本と比べるための指定。"""
+
+    file: Path
+    on_change: str = "warn"
+    ignore: Tuple[IgnoreRange, ...] = ()
+
+
 @dataclass
 class Config:
     fields: List[FieldDef]
@@ -183,6 +202,7 @@ class Config:
     """回答者を識別するフィールド名（複合キーなら複数）。空なら重複を調べない。"""
     on_duplicate: str = "error"
     form_check: List[FormCheck] = field(default_factory=list)
+    template: Optional[TemplateSpec] = None
 
     @property
     def columns(self) -> List[str]:
@@ -202,7 +222,11 @@ def load_config(path: Union[str, Path]) -> Config:
         data = yaml.safe_load(text)
     except yaml.YAMLError as e:
         raise ConfigError([f"YAML として読めません: {e}"]) from None
-    return parse_config(data)
+    config = parse_config(data)
+    if config.template is not None:
+        # 原本の場所は、コマンドを実行した場所でなく設定ファイルから数える
+        config.template = replace(config.template, file=path.parent / config.template.file)
+    return config
 
 
 def parse_config(data: Any) -> Config:
@@ -236,7 +260,7 @@ class _Parser:
             self.err("tables", "明細表（tables）は v1 では未対応です")
         self.check_keys(
             "", {k: v for k, v in data.items() if k != "tables"},
-            ("version", "sheet", "source_field", "list_separator", "key", "on_duplicate", "form_check", "fields"),
+            ("version", "sheet", "source_field", "list_separator", "key", "on_duplicate", "form_check", "template", "fields"),
         )
 
         version = data.get("version", 1)
@@ -281,6 +305,8 @@ class _Parser:
 
         form_check = self.parse_form_check(data["form_check"], data.get("sheet")) if "form_check" in data else []
 
+        template = self.parse_template(data["template"], data.get("sheet")) if "template" in data else None
+
         key = self.parse_key(data.get("key"), fields)
         on_duplicate = data.get("on_duplicate", "error")
         if on_duplicate not in ON_DUPLICATE:
@@ -291,7 +317,7 @@ class _Parser:
 
         return Config(
             fields=fields, sheet=sheet, source_field=source_field, list_separator=list_separator,
-            key=key, on_duplicate=on_duplicate, form_check=form_check,
+            key=key, on_duplicate=on_duplicate, form_check=form_check, template=template,
         )
 
     def parse_form_check(self, value: Any, default_sheet: Any) -> List[FormCheck]:
@@ -322,6 +348,50 @@ class _Parser:
             if source is not None and expect is not None:
                 checks.append(FormCheck(source, expect))
         return checks
+
+    def parse_template(self, value: Any, default_sheet: Any) -> Optional[TemplateSpec]:
+        data = {"file": value} if isinstance(value, str) else value
+        if not isinstance(data, dict):
+            self.err("template", "原本のファイル名か、file を含むマッピングを指定してください")
+            return None
+        self.check_keys("template", data, ("file", "on_change", "ignore"))
+        file = data.get("file")
+        if not isinstance(file, str) or not file.strip():
+            self.err("template.file", "原本のファイル名を文字列で指定してください")
+            file = None
+        on_change = data.get("on_change", "warn")
+        if on_change not in ON_CHANGE:
+            self.err("template.on_change", f"{' / '.join(ON_CHANGE)} のどれかを指定してください")
+            on_change = "warn"
+        items = data.get("ignore", [])
+        if not isinstance(items, list):
+            self.err("template.ignore", "範囲のリストを指定してください")
+            items = []
+        ignore: List[IgnoreRange] = []
+        for i, item in enumerate(items):
+            parsed = self.parse_ignore(f"template.ignore[{i}]", item, default_sheet)
+            if parsed is not None:
+                ignore.append(parsed)
+        if file is None:
+            return None
+        return TemplateSpec(file=Path(file), on_change=on_change, ignore=tuple(ignore))
+
+    def parse_ignore(self, where: str, value: Any, default_sheet: Any) -> Optional[IgnoreRange]:
+        data = {"range": value} if isinstance(value, str) else value
+        if not isinstance(data, dict) or not isinstance(data.get("range"), str):
+            self.err(where, "範囲の番地（例 H1:J3）か名前、または {sheet: シート, range: 範囲} を指定してください")
+            return None
+        self.check_keys(where, data, ("sheet", "range"))
+        sheet = self.parse_sheet(f"{where}.sheet", data.get("sheet"))
+        try:
+            range_ = parse_range_or_name(data["range"])
+        except ValueError as e:
+            self.err(where, str(e))
+            return None
+        if data.get("sheet") is None and default_sheet is None and not isinstance(range_, str):
+            self.err(where, "シートが決まりません。最上位の sheet か、この項目の sheet を指定してください")
+            return None
+        return IgnoreRange(range_, sheet)
 
     def parse_expect(self, where: str, value: Any) -> Optional[Pattern]:
         """値をそのまま書けば全体一致、マッピングなら find などと同じパターン。"""

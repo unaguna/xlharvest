@@ -9,6 +9,7 @@ import json
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from .convert import to_text
+from .template import Change
 
 
 def _jsonable(value: Any) -> Any:
@@ -56,4 +57,14 @@ def to_error_csv(rows: Iterable[Tuple[str, Optional[str], str]]) -> str:
     writer.writerow(["file", "field", "reason"])
     for file, field, reason in rows:
         writer.writerow([file, field or "", reason])
+    return buf.getvalue()
+
+
+def to_change_csv(rows: Iterable[Tuple[str, Change]]) -> str:
+    """(ファイル, 記入欄以外の変更) を CSV にする。"""
+    buf = io.StringIO()
+    writer = csv.writer(buf, lineterminator="\r\n")
+    writer.writerow(["file", "sheet", "cell", "kind", "before", "after"])
+    for file, c in rows:
+        writer.writerow([file, c.sheet, c.cell, c.kind, c.before, c.after])
     return buf.getvalue()

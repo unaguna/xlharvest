@@ -1,4 +1,4 @@
-"""examples/collected/ のサンプル回答用紙を作り直すスクリプト。
+"""examples/ の原本と、collected/ のサンプル回答用紙を作り直すスクリプト。
 
     python examples/make_samples.py
 """
@@ -56,6 +56,20 @@ RESPONDENTS = [
 ]
 
 
+BLANK = {
+    "name": None,
+    "dept": None,
+    "age": None,
+    "email": None,
+    "joined": None,
+    "agree": None,
+    "interests": [None] * 5,
+    "comment": None,
+    "location": None,
+    "available": None,
+}
+
+
 def make_form(r: dict) -> Workbook:
     wb = Workbook()
     ws = wb.active
@@ -101,6 +115,8 @@ def make_form(r: dict) -> Workbook:
 
 
 def main() -> None:
+    make_form(BLANK).save(HERE / "原本.xlsx")
+    print("原本.xlsx")
     for r in RESPONDENTS:
         path = HERE / "collected" / r["path"]
         path.parent.mkdir(parents=True, exist_ok=True)
