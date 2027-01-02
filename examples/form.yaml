@@ -9,6 +9,8 @@ form_check:              # 別の用紙や古い版が混ざっていたらエ�
   - cell: A1
     expect: 社員アンケート 回答用紙
 
+template: 原本.xlsx       # 配布した原本。記入欄以外が変わっていたら警告する
+
 fields:
   # ===== ファイルから取得 =====
   - name: employee_id    # 12345_山田太郎.xlsx → 12345
@@ -55,8 +57,7 @@ fields:
       range: C13:C17
 
   - name: comment
-    cell:
-      defined_name: 回答_自由記述
+    cell: 回答_自由記述   # Excel の「名前の定義」
 
   # ===== 別シートから取得 =====
   - name: location
@@ -68,5 +69,5 @@ fields:
   - name: available_from
     cell:
       sheet: 別紙
-      address: B2
+      at: B2
     type: date

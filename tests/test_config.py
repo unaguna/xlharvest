@@ -15,7 +15,7 @@ def test_minimal():
     assert c.source_field == "_file"
     assert c.columns == ["_file", "a"]
     f = c.fields[0]
-    assert f.source == CellSource(address=(3, 3))
+    assert f.source == CellSource(at=(3, 3))
     assert f.type == "string" and f.required is False and f.strip is True
 
 
@@ -49,7 +49,7 @@ def test_reports_all_errors_at_once():
             {"name": "c", "cell": "A1", "file": "stem"},
             {"name": "d", "cell": "A1", "type": "int"},
             {"name": "e", "cell": {"find": {"match": "("}}},
-            {"name": "f", "cell": {"address": "A1", "range": "A1:A2"}},
+            {"name": "f", "cell": {"at": "A1", "range": "A1:A2"}},
             {"name": "g", "cell": "A1", "colour": "red"},
         ]
     })
@@ -77,7 +77,7 @@ def test_reports_all_errors_at_once():
     ({"fields": [{"name": "a", "cell": "A1", "required": "yes"}]}, "true か false"),
     ({"fields": [{"name": "a", "cell": {"range": "A1:A3", "offset_from": "end"}}]}, "range とは一緒に使えません"),
     ({"fields": [{"name": "a", "cell": {"find": {"text": "x", "nth": 0}}}]}, "nth"),
-    ({"fields": [{"name": "a", "cell": {"address": "A1", "size": {"rows": 0}}}]}, "size"),
+    ({"fields": [{"name": "a", "cell": {"at": "A1", "size": {"rows": 0}}}]}, "size"),
     ({"source_field": "a", "fields": [{"name": "a", "cell": "A1"}]}, "重複"),
     ({"tables": [], "fields": [{"name": "a", "cell": "A1"}]}, "v1 では未対応"),
 ])
@@ -110,8 +110,8 @@ def test_sheet_required_for_cell_fields():
     # 最上位の sheet がなければ、セルから読むフィールドごとに cell.sheet が要る（issue #4）
     msg = errors_of({"fields": [
         {"name": "a", "cell": "A1"},
-        {"name": "b", "cell": {"defined_name": "回答"}},
-        {"name": "c", "cell": {"address": "A1", "sheet": "別紙"}},
+        {"name": "b", "cell": {"at": "回答"}},
+        {"name": "c", "cell": {"at": "A1", "sheet": "別紙"}},
         {"name": "d", "file": "stem"},
     ]})
     lines = msg.splitlines()
@@ -120,7 +120,7 @@ def test_sheet_required_for_cell_fields():
     assert lines[1].startswith("fields[1] (b).cell: ")
     # 全フィールドに cell.sheet があれば、最上位の sheet はなくてよい
     c = parse_config({"fields": [
-        {"name": "c", "cell": {"address": "A1", "sheet": 0}},
+        {"name": "c", "cell": {"at": "A1", "sheet": 0}},
         {"name": "d", "file": "stem"},
     ]})
     assert c.sheet is None and c.fields[0].source.sheet == 0
@@ -145,29 +145,34 @@ def _f(**kw):
     # cell
     (_f(cell=3), "fields[0] (a).cell", "セル番地（例 C3）か"),
     (_f(cell={"offset": {"row": 1}}), "fields[0] (a).cell", "位置"),
-    (_f(cell={"address": 3}), "fields[0] (a).cell.address", "文字列で"),
-    (_f(cell={"address": "A0"}), "fields[0] (a).cell.address", "セル番地として読めません"),
-    (_f(cell={"address": "XFE1"}), "fields[0] (a).cell.address", "範囲外"),
-    (_f(cell={"defined_name": ""}), "fields[0] (a).cell.defined_name", "名前を文字列で"),
+    (_f(cell={"at": 3}), "fields[0] (a).cell.at", "文字列で"),
+    (_f(cell={"at": "C 3"}), "fields[0] (a).cell.at", "セル番地としても名前としても読めません"),
+    (_f(cell={"at": "3C"}), "fields[0] (a).cell.at", "セル番地としても名前としても読めません"),
+    (_f(cell={"at": ""}), "fields[0] (a).cell.at", "セル番地としても名前としても読めません"),
+    (_f(cell={"at": "A1:A3"}), "fields[0] (a).cell.at", "range を使ってください"),
+    (_f(cell="C$"), "fields[0] (a).cell", "セル番地としても名前としても読めません"),
+    (_f(cell="A1:A3"), "fields[0] (a).cell", "{range: A1:A3}"),
+    (_f(cell={"range": "C13：C17"}), "fields[0] (a).cell.range", "セル番地としても名前としても読めません"),
+    (_f(cell={"range": "C13:回答"}), "fields[0] (a).cell.range", "セル番地として読めません"),
     (_f(cell={"range": 3}), "fields[0] (a).cell.range", "文字列で"),
     (_f(cell={"range": "A1:B2:C3"}), "fields[0] (a).cell.range", "セル範囲として読めません"),
-    (_f(cell={"address": "A1", "offset": 1}), "fields[0] (a).cell.offset", "{row: 下へ, col: 右へ}"),
-    (_f(cell={"address": "A1", "offset": {"row": 1.5}}), "fields[0] (a).cell.offset", "整数"),
-    (_f(cell={"address": "A1", "offset": {"row": True}}), "fields[0] (a).cell.offset", "整数"),
-    (_f(cell={"address": "A1", "offset": {"down": 1}}), "fields[0] (a).cell.offset", "'down'"),
-    (_f(cell={"address": "A1", "offset_from": "middle"}), "fields[0] (a).cell.offset_from", "start か end"),
+    (_f(cell={"at": "A1", "offset": 1}), "fields[0] (a).cell.offset", "{row: 下へ, col: 右へ}"),
+    (_f(cell={"at": "A1", "offset": {"row": 1.5}}), "fields[0] (a).cell.offset", "整数"),
+    (_f(cell={"at": "A1", "offset": {"row": True}}), "fields[0] (a).cell.offset", "整数"),
+    (_f(cell={"at": "A1", "offset": {"down": 1}}), "fields[0] (a).cell.offset", "'down'"),
+    (_f(cell={"at": "A1", "offset_from": "middle"}), "fields[0] (a).cell.offset_from", "start か end"),
     (_f(cell={"range": "A1:A2", "size": {"rows": 2}}), "fields[0] (a).cell.size", "range とは一緒に使えません"),
-    (_f(cell={"address": "A1", "size": 2}), "fields[0] (a).cell.size", "{rows: 行数, cols: 列数}"),
-    (_f(cell={"address": "A1", "size": {"cols": "2"}}), "fields[0] (a).cell.size", "1 以上の整数"),
-    (_f(cell={"address": "A1", "sheet": 1.5}), "fields[0] (a).cell.sheet", "シート名（文字列）か"),
+    (_f(cell={"at": "A1", "size": 2}), "fields[0] (a).cell.size", "{rows: 行数, cols: 列数}"),
+    (_f(cell={"at": "A1", "size": {"cols": "2"}}), "fields[0] (a).cell.size", "1 以上の整数"),
+    (_f(cell={"at": "A1", "sheet": 1.5}), "fields[0] (a).cell.sheet", "シート名（文字列）か"),
     # labels / keep_empty
-    (_f(cell={"address": "A1", "labels": {"col": 1}}), "fields[0] (a).cell.labels", "range か size と一緒に"),
+    (_f(cell={"at": "A1", "labels": {"col": 1}}), "fields[0] (a).cell.labels", "range か size と一緒に"),
     (_f(cell={"range": "B1:B3", "labels": -1}), "fields[0] (a).cell.labels", "{row: 下へ, col: 右へ}"),
     (_f(cell={"range": "B1:B3", "labels": {"col": "1"}}), "fields[0] (a).cell.labels", "整数"),
     (_f(cell={"range": "B1:B3", "labels": {"left": 1}}), "fields[0] (a).cell.labels", "'left'"),
     (_f(cell={"range": "B1:B3", "labels": {}}), "fields[0] (a).cell.labels", "重なっています"),
     (_f(cell={"range": "B1:B3", "labels": {"row": -1}}), "fields[0] (a).cell.labels", "重なっています"),
-    (_f(cell={"address": "B1", "size": {"cols": 3}, "labels": {"col": 2}}),
+    (_f(cell={"at": "B1", "size": {"cols": 3}, "labels": {"col": 2}}),
      "fields[0] (a).cell.labels", "重なっています"),
     (_f(cell={"range": "B1:C3", "labels": {"col": -1}}), "fields[0] (a).cell.labels", "1 列か 1 行"),
     (_f(cell={"range": "B1:B3", "labels": {"col": -1}}, type="integer"), "fields[0] (a).type", "string だけ"),
@@ -183,6 +188,7 @@ def _f(**kw):
     (_f(cell={"find": "所属"}), "fields[0] (a).cell.find", "{match: 正規表現} か {text: 文字列}"),
     (_f(cell={"find": {"text": "x", "within": 1}}), "fields[0] (a).cell.find.within", "文字列で"),
     (_f(cell={"find": {"text": "x", "within": "A1:"}}), "fields[0] (a).cell.find.within", "読めません"),
+    (_f(cell={"find": {"text": "x", "within": "A1 H30"}}), "fields[0] (a).cell.find.within", "名前としても読めません"),
     (_f(cell={"find": {"text": "x", "nth": True}}), "fields[0] (a).cell.find.nth", "1 以上の整数"),
     (_f(cell={"find": {"text": "x", "group": 1}}), "fields[0] (a).cell.find", "'group'"),
     (_f(cell={"find": {"text": ""}}), "fields[0] (a).cell.find.text", "空でない文字列"),
@@ -220,7 +226,7 @@ def test_valid_variants():
         "fields": [
             {"name": "a", "cell": "$c$3"},
             {"name": "b", "cell": {"range": "B5:A1"}},
-            {"name": "c", "cell": {"defined_name": "回答"}, "type": "boolean",
+            {"name": "c", "cell": {"at": "回答"}, "type": "boolean",
              "true_values": ["はい"], "false_values": ["いいえ", ""], "default": "はい"},
             {"name": "d", "file": "path", "extract": {"match": "(?P<id>\\d+)", "group": "id"}},
             {"name": "e", "cell": "A1", "default": None},
@@ -230,7 +236,7 @@ def test_valid_variants():
     })
     assert c.sheet == 0 and c.list_separator == " / "
     assert c.columns == ["file", "a", "b", "c", "d", "e", "f", "g"]
-    assert c.fields[0].source.address == (3, 3)
+    assert c.fields[0].source.at == (3, 3)
     assert c.fields[1].source.range == (1, 1, 5, 2)  # 逆向きでも正規化
     assert c.fields[2].default is True
     assert c.fields[4].has_default and c.fields[4].default is None
@@ -265,3 +271,18 @@ def test_key_errors(top, expected):
     fields = [{"name": "a", "cell": "A1"}, {"name": "l", "cell": {"range": "A1:A3"}}]
     msg = errors_of({"sheet": 0, "fields": fields, **top})
     assert expected in msg, msg
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("C3", (3, 3)), ("$C$3", (3, 3)), ("氏名", "氏名"), ("回答_1.a", "回答_1.a"), ("XFE1", "XFE1"),
+])
+def test_cell_address_or_name(text, expected):
+    # 短縮形でも at でも、番地でなければ名前とみなす
+    c = parse_config({"sheet": 0, "fields": [{"name": "a", "cell": text}, {"name": "b", "cell": {"at": text}}]})
+    assert [f.source.at for f in c.fields] == [expected, expected]
+    assert not c.fields[0].is_list
+
+
+def test_range_name():
+    c = parse_config(_f(cell={"range": "回答欄", "labels": {"col": -1}}))
+    assert c.fields[0].source.range == "回答欄" and c.fields[0].is_list

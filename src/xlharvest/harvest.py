@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Tuple
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
 
 from . import convert as conv
 from .book import Book, cell_name
-from .config import CellSource, Config, FieldDef, FileSource
+from .config import CellSource, Config, FieldDef, FileSource, labels_problem
 from .errors import HarvestError
 from .inputs import InputFile
+
+if TYPE_CHECKING:
+    from .template import Change, Template
 
 
 @dataclass
@@ -19,13 +22,15 @@ class FileResult:
     """エラーのあったフィールドは空欄。ファイルそのものがないときだけ None"""
     errors: List[Tuple[Optional[str], str]] = field(default_factory=list)
     """(フィールド名 or None, 理由)"""
+    changes: List[Change] = field(default_factory=list)
+    """原本から変わっていた、記入欄以外の箇所"""
 
     @property
     def ok(self) -> bool:
         return not self.errors
 
 
-def harvest_file(config: Config, inp: InputFile) -> FileResult:
+def harvest_file(config: Config, inp: InputFile, template: Optional[Template] = None) -> FileResult:
     errors: List[Tuple[Optional[str], str]] = []
     if inp.missing:
         return FileResult(inp, None, [(None, inp.error or "ファイルが見つかりません")])
@@ -58,7 +63,33 @@ def harvest_file(config: Config, inp: InputFile) -> FileResult:
                 record[f.name] = finalize(f, acquire(f, book, inp, config))
         except HarvestError as e:
             errors.append((f.name, str(e)))
-    return FileResult(inp, record, errors)
+    result = FileResult(inp, record, errors)
+    if book is not None and template is not None:
+        _compare(config, result, template)
+    return result
+
+
+def _compare(config: Config, result: FileResult, template: Template) -> None:
+    """原本と比べ、変更と、行のずれで値が当てにならないフィールドを result に加える。"""
+    from .template import change_lines
+
+    try:
+        comparison = template.compare(result.input.path)
+    except HarvestError as e:
+        result.errors.append((None, str(e)))
+        return
+    result.changes = comparison.changes
+    shifted = comparison.shifted
+    if shifted:
+        assert result.record is not None
+        for f in config.fields:
+            if f.name in shifted:
+                result.record[f.name] = [] if f.is_list else None
+        # ずれた先のセルを読んで起きたエラーは、原因のほうだけを知らせる
+        result.errors = [(name, reason) for name, reason in result.errors if name not in shifted]
+        result.errors.extend(shifted.items())
+    if result.changes and config.template is not None and config.template.on_change == "error":
+        result.errors.extend((None, f"記入欄以外の変更: {line}") for line in change_lines(result.changes))
 
 
 def check_form(config: Config, book: Book) -> List[str]:
@@ -132,8 +163,12 @@ def selected_labels(f: FieldDef, src: CellSource, book: Book, config: Config) ->
     """範囲のうち選択の印があるセルの見出しを、範囲の順に並べる。"""
     assert src.labels is not None
     ws, bounds = book.locate(src, config.sheet)
-    r1, c1, _, c2 = bounds
+    r1, c1, r2, c2 = bounds
     width = c2 - c1 + 1
+    # 番地の範囲は設定の読み込み時に確かめてある。名前の範囲はブックを読むまで大きさが分からない
+    problem = labels_problem(src.labels, r2 - r1 + 1, width)
+    if problem is not None:
+        raise HarvestError(f"labels は使えません: {problem}（範囲 {cell_name(r1, c1)}:{cell_name(r2, c2)}）")
     labels: List[Any] = []
     for i, mark in enumerate(book.values(ws, bounds)):
         if f.strip and isinstance(mark, str):
