@@ -188,6 +188,7 @@ def _f(**kw):
     (_f(cell={"find": "所属"}), "fields[0] (a).cell.find", "{match: 正規表現} か {text: 文字列}"),
     (_f(cell={"find": {"text": "x", "within": 1}}), "fields[0] (a).cell.find.within", "文字列で"),
     (_f(cell={"find": {"text": "x", "within": "A1:"}}), "fields[0] (a).cell.find.within", "読めません"),
+    (_f(cell={"find": {"text": "x", "within": "A1 H30"}}), "fields[0] (a).cell.find.within", "名前としても読めません"),
     (_f(cell={"find": {"text": "x", "nth": True}}), "fields[0] (a).cell.find.nth", "1 以上の整数"),
     (_f(cell={"find": {"text": "x", "group": 1}}), "fields[0] (a).cell.find", "'group'"),
     (_f(cell={"find": {"text": ""}}), "fields[0] (a).cell.find.text", "空でない文字列"),

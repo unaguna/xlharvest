@@ -174,8 +174,11 @@ class Book:
                 )
         return ws, r1, c1
 
-    def find(self, ws: Worksheet, find: Find) -> Tuple[int, int]:
-        if find.within is not None:
+    def find(self, ws: Worksheet, find: Find) -> Tuple[Worksheet, int, int]:
+        """パターンに一致するセルのシートと位置。within の名前が別のシートを指せば、そのシートを探す。"""
+        if isinstance(find.within, str):
+            ws, (r1, c1, r2, c2) = self.resolve_name(find.within, ws)
+        elif find.within is not None:
             r1, c1, r2, c2 = find.within
         else:
             r1, c1, r2, c2 = ws.min_row, ws.min_column, ws.max_row, ws.max_column
@@ -196,7 +199,7 @@ class Book:
                 raise HarvestError(
                     f"{label!r} に一致するセルが {find.nth} 個目までありません（{len(hits)} 個）"
                 )
-            return hits[find.nth - 1]
+            return (ws, *hits[find.nth - 1])
         if not hits:
             raise HarvestError(f"{label!r} に一致するセルが見つかりません")
         if len(hits) > 1:
@@ -206,7 +209,7 @@ class Book:
                 f"{label!r} に一致するセルが {len(hits)} 個あります（{where}{more}）。"
                 "nth で何番目かを選ぶか、within で範囲を絞ってください"
             )
-        return hits[0]
+        return (ws, *hits[0])
 
     def read(self, src: CellSource, default_sheet: SheetSpec) -> Any:
         """CellSource が指すセルの値を読む。範囲ならリスト。"""
@@ -247,7 +250,7 @@ class Book:
         elif src.at is not None:
             row, col = src.at
         elif src.find is not None:
-            row, col = self.find(ws, src.find)
+            ws, row, col = self.find(ws, src.find)
         else:
             raise RuntimeError("セルの位置の決め方が実装されていません")
 

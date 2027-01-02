@@ -82,6 +82,20 @@ def test_range_skips_blanks(book):
     assert one({"cell": {"at": "C20", "size": {"rows": 3}}}, p) == ["a", "b"]
 
 
+def test_find_within_defined_name(book):
+    p = book({"S": {"A1": "氏名", "B1": "欄外", "A3": "氏名", "B3": "山田"}, "T": {"A1": "氏名", "B1": "別シート"}},
+             names={"欄": "'S'!$A$3:$B$4", "別": "'T'!$A$1:$B$2", "飛び": "'S'!$A$1,'S'!$A$3"})
+
+    def find(within):
+        return one({"cell": {"find": {"text": "氏名", "within": within}, "offset": {"col": 1}}}, p, sheet="S")
+
+    assert find("欄") == find("A3:B4") == "山田"
+    # 名前が別のシートを指していれば、探すのも読むのもそのシート
+    assert find("別") == "別シート"
+    assert "離れた複数の範囲" in find("飛び").errors[0][1]
+    assert find("ない").errors == [("v", "名前の定義 'ない' がありません")]
+
+
 def test_find_with_offset_and_merge(book):
     p = book({"S": {"B3": "所属", "D3": "営業部", "E3": "右端の右"}}, merges={"S": ["B3:C3"]})
     assert one({"cell": {"find": {"match": "^所属"}, "offset": {"col": 2}}}, p) == "営業部"

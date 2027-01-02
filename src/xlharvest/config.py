@@ -116,7 +116,8 @@ class Pattern:
 @dataclass(frozen=True)
 class Find:
     pattern: Pattern
-    within: Optional[Bounds] = None
+    within: Union[Bounds, str, None] = None
+    """検索範囲か、名前の定義の名前。"""
     nth: Optional[int] = None
 
 
@@ -650,8 +651,8 @@ class _Parser:
         if "within" in value:
             try:
                 if not isinstance(value["within"], str):
-                    raise ValueError("範囲を文字列で指定してください（例 A1:H30）")
-                within = parse_range_ref(value["within"])
+                    raise ValueError("範囲の番地か名前を文字列で指定してください（例 A1:H30）")
+                within = parse_range_or_name(value["within"])
             except ValueError as e:
                 self.err(f"{where}.within", str(e))
                 ok = False
