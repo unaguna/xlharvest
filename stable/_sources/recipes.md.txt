@@ -26,7 +26,7 @@
 
 ```yaml
 - name: location
-  cell: {sheet: 別紙, address: B1}
+  cell: {sheet: 別紙, at: B1}
 ```
 
 ## 値の形
@@ -146,6 +146,20 @@ B13〜B17 に選択肢、C13〜C17 に「○」を書く欄がある用紙です
 form_check:
   - cell: A1
     expect: 2026年度 調査票 v2
+```
+
+### 見出しや数式の書き換え、図形の追加がないか確かめる
+
+配布した原本を設定ファイルと同じフォルダーに置いて、ファイル名を書きます。記入欄（`fields` が読むセル）以外の変更を警告します（[詳細](config.md#記入欄以外の変更の検出template)）。
+
+```yaml
+template: 原本.xlsx
+```
+
+変更の一覧は CSV に書き出せます。
+
+```sh
+xlharvest -c form.yaml --check --change-report changes.csv collected/
 ```
 
 ### 同じ人が 2 回提出していたら知らせる

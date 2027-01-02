@@ -1,0 +1,73 @@
+# examples/collected/ のサンプル回答用紙用の設定
+#   xlharvest -c examples/form.yaml -o answers.csv examples/collected
+version: 1
+sheet: 回答用紙          # 既定のシート
+source_field: _file      # 元ファイルのパスを入れるフィールド
+key: employee_id         # 同じ社員番号のファイルが複数あればエラーにする
+
+form_check:              # 別の用紙や古い版が混ざっていたらエラーにする
+  - cell: A1
+    expect: 社員アンケート 回答用紙
+
+template: 原本.xlsx       # 配布した原本。記入欄以外が変わっていたら警告する
+
+fields:
+  # ===== ファイルから取得 =====
+  - name: employee_id    # 12345_山田太郎.xlsx → 12345
+    file: stem
+    extract: {match: "^(\\d{5})_"}
+    required: true
+
+  - name: team           # 親フォルダ名 → 営業部
+    file: parent
+
+  # ===== セルから取得 =====
+  - name: name
+    cell: C3             # C3:E3 の結合セル
+    required: true
+
+  - name: dept_code      # 「営業部(S01)」→ S01
+    cell: C4
+    extract: {match: "\\((\\w+)\\)"}
+
+  - name: age
+    cell: C5
+    type: integer
+
+  - name: email          # 「メールアドレス」（B6:C6 結合）の右隣
+    cell:
+      find: {match: "^メール"}
+      offset: {col: 1}
+      offset_from: end
+
+  - name: joined_on
+    cell:
+      find: {text: 入社日, full: true}
+      offset: {col: 1}
+    type: date
+
+  - name: agree
+    cell: E10
+    type: boolean
+    true_values: ["はい", "○"]
+    false_values: ["いいえ", "×", ""]
+
+  - name: interests      # 空欄を除いたリスト
+    cell:
+      range: C13:C17
+
+  - name: comment
+    cell: 回答_自由記述   # Excel の「名前の定義」
+
+  # ===== 別シートから取得 =====
+  - name: location
+    cell:
+      sheet: 別紙
+      find: {text: 希望勤務地, full: true, within: "A1:A10"}
+      offset: {col: 1}
+
+  - name: available_from
+    cell:
+      sheet: 別紙
+      at: B2
+    type: date

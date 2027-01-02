@@ -18,9 +18,10 @@ xlharvest -c form.yaml -o answers.csv --on-error keep --error-report errors.csv 
 | `--include-hidden` | ディレクトリとワイルドカードの指定で、名前が `.` で始まるファイル・フォルダも対象にする（[詳細](#隠しファイル隠しフォルダ--include-hidden)） |
 | `--on-error` | `skip`（既定: 問題のあるファイルを飛ばして続行）/ `keep`（問題のあるファイルも、エラーの項目を空欄にして出力。[詳細](#エラーのあるファイルも出力に残す--on-error-keep)）/ `fail`（最初のエラーで停止し、回答を出力しない）。どれも、最後にエラーの一覧を標準エラーに表示 |
 | `--error-report` | エラーの一覧を書き出す CSV ファイル（[詳細](#エラーの一覧を-csv-に書き出す--error-report)）。`--check` でも使えます |
+| `--change-report` | 記入欄以外の変更の一覧を書き出す CSV ファイル（[詳細](#記入欄以外の変更を-csv-に書き出す--change-report)）。設定ファイルの `template` が必要。`--check` でも使えます |
 | `--on-duplicate` | 設定ファイルの `key` が同じ値のファイルが複数あったときの扱い。`error` / `warn`（[詳細](config.md#重複提出の検出key--on_duplicate)）。省略時は設定ファイルの `on_duplicate` |
 | `--check` | 出力せずに、各ファイルの検証結果（OK / NG と理由）だけを表示 |
-| `--encoding` | 出力の文字コード（`--error-report` にも適用。こちらの既定は `utf-8-sig`）。既定は CSV をファイルに出すとき（`-o` のほか、`> out.csv` のようなリダイレクトも含む）は `utf-8-sig`（BOM 付きで Excel でも文字化けしない）、JSON と、端末やパイプへの出力は `utf-8` |
+| `--encoding` | 出力の文字コード（`--error-report` と `--change-report` にも適用。こちらの既定は `utf-8-sig`）。既定は CSV をファイルに出すとき（`-o` のほか、`> out.csv` のようなリダイレクトも含む）は `utf-8-sig`（BOM 付きで Excel でも文字化けしない）、JSON と、端末やパイプへの出力は `utf-8` |
 
 ## 終了コード
 
@@ -57,3 +58,17 @@ xlharvest -c form.yaml -o answers.csv --include-hidden 'collected/*.xlsx'
 ## エラーの一覧を CSV に書き出す（`--error-report`）
 
 `--error-report errors.csv` で、エラー 1 件を 1 行にした CSV を書き出します。列は `file`（ファイル）、`field`（フィールド名。ファイル全体のエラーなら空）、`reason`（理由）です。エラーがなければ見出しだけのファイルになります。`--on-error fail` では、停止するまでに見つかったエラーだけが入ります。
+
+## 記入欄以外の変更を CSV に書き出す（`--change-report`）
+
+設定ファイルに [`template`](config.md#記入欄以外の変更の検出template) を書いておくと、`--change-report changes.csv` で、変更 1 か所を 1 行にした CSV を書き出します。`on_change` が `warn` でも `error` でも同じです。
+
+| 列 | 内容 |
+| --- | --- |
+| `file` | ファイル |
+| `sheet` | シート名 |
+| `cell` | 回答ファイルでの位置（`B8`、結合や図形なら `C3:E3`、行なら `8:9`、列なら `G:G`）。行や列の削除だけは原本での位置。図形などの削除は、原本での位置。シートの追加・削除では空 |
+| `kind` | 変更の種類。`値`、`数式`、`セルの結合`、`結合の解除`、`行の挿入（1 行）`、`行の削除（1 行）`、`列の挿入（1 列）`、`列の削除（1 列）`、`シートの追加`、`シートの削除`、`図形の追加`、`コメントの変更` など |
+| `before` / `after` | 原本と回答ファイルの中身。`値`、`数式`、コメント、図形などのときに入る（図形などの移動では、もとの位置と今の位置） |
+
+変更がなければ見出しだけのファイルになります。`--on-error fail` では、停止するまでに比べたファイルの変更だけが入ります。
