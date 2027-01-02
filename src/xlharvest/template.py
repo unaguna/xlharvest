@@ -6,9 +6,10 @@ import datetime as dt
 import warnings
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, NamedTuple, Optional, Set, Tuple
+from typing import Any, Callable, Dict, List, NamedTuple, Optional, Set, Tuple
 
 import openpyxl
+from openpyxl.utils.cell import get_column_letter
 from openpyxl.utils.datetime import to_excel
 from openpyxl.worksheet.formula import ArrayFormula, DataTableFormula
 from openpyxl.worksheet.worksheet import Worksheet
@@ -28,7 +29,7 @@ MAX_LISTED = 10
 class Change:
     sheet: str
     cell: str
-    """回答ファイルでの位置。行の削除だけは原本での位置。シートの増減では空"""
+    """回答ファイルでの位置。行・列の削除だけは原本での位置。シートの増減では空"""
     kind: str
     before: str = ""
     after: str = ""
@@ -44,7 +45,7 @@ class Change:
 class Comparison:
     changes: List[Change] = field(default_factory=list)
     shifted: Dict[str, str] = field(default_factory=dict)
-    """行がずれて別のセルを読んでいるおそれのあるフィールド名 -> 理由"""
+    """行や列がずれて別のセルを読んでいるおそれのあるフィールド名 -> 理由"""
 
 
 def change_lines(changes: List[Change]) -> List[str]:
@@ -74,12 +75,6 @@ class _Cell(NamedTuple):
 class _Sheet:
     cells: Dict[Tuple[int, int], _Cell]
     merges: Set[Bounds]
-
-    def rows(self) -> Dict[int, Dict[int, _Cell]]:
-        result: Dict[int, Dict[int, _Cell]] = {}
-        for (r, c), cell in self.cells.items():
-            result.setdefault(r, {})[c] = cell
-        return result
 
 
 def _cell(value: Any, epoch: dt.datetime) -> Optional[_Cell]:
@@ -151,19 +146,40 @@ class _Skip:
         return any(r1 <= b[0] and c1 <= b[1] and b[2] <= r2 and b[3] <= c2 for r1, c1, r2, c2 in self.ignored)
 
 
-# ---- matching rows -------------------------------------------------------------
+# ---- matching rows and columns -------------------------------------------------
 
-# 行の対応付けのコスト。1 行の書き換え（_ROW まで）が「削除して挿入」より常に安く、
-# 下に見出しのある 1 行の挿入は「2 行の書き換え」より安くなるように決めてある
-_CELL, _ROW, _GAP, _TAIL = 20, 30, 21, 10
+# 行（列）の対応付けのコスト。次の関係になるように決めてある
+# - 1 行の書き換え（_LINE まで）は「削除して挿入」より安い
+# - 下に中身のある行が 1 行でもあれば、2 行までの挿入は「元の行が消えて別の行に現れた」より安い
+# - 中身のある行の挿入（_CELL を足す）は、空の行への書き込みより高い
+_CELL, _LINE, _GAP, _TAIL = 20_000, 40_000, 21_000, 8_000
+_HINT = 1
+"""中身だけでは位置が決まらないときの手がかり（結合の端）の重み。同点を分けるだけの大きさにする"""
 _BAND = 50
-"""対応を探すずれの幅（行）"""
+"""対応を探すずれの幅（行・列）"""
 _MAX_ROWS = 5000
 """これより長いシートは時間がかかるので、番地どおりに比べる"""
 
+_ROUNDS = 6
+"""行と列の対応を交互に決め直す回数の上限"""
 
-class _RowMap:
-    """原本の行と回答の行の対応。"""
+_Lines = Dict[int, Dict[int, _Cell]]
+"""行（列）の番号 -> その中の位置 -> 中身"""
+
+
+def _runs(rows: Tuple[int, ...]) -> List[Tuple[int, int]]:
+    """[8, 9, 12] -> [(8, 9), (12, 12)]"""
+    runs: List[Tuple[int, int]] = []
+    for r in rows:
+        if runs and runs[-1][1] == r - 1:
+            runs[-1] = (runs[-1][0], r)
+        else:
+            runs.append((r, r))
+    return runs
+
+
+class _LineMap:
+    """原本の行（列）と回答の行（列）の対応。"""
 
     def __init__(self, pairs: Optional[Dict[int, int]] = None,
                  inserted: Tuple[int, ...] = (), deleted: Tuple[int, ...] = ()):
@@ -178,51 +194,168 @@ class _RowMap:
     def shifted(self) -> bool:
         return bool(self.inserted or self.deleted)
 
-    def to_answer(self, row: int) -> Optional[int]:
-        if row in self._to:
-            return self._to[row]
-        if row in self.deleted:
+    def moves(self, first: int, last: int) -> bool:
+        """原本の first〜last のどれかが、回答では別の番号になっているか。"""
+        return self.shifted and any(self.to_answer(n) != n for n in range(first, last + 1))
+
+    def to_answer(self, line: int) -> Optional[int]:
+        if line in self._to:
+            return self._to[line]
+        if line in self.deleted:
             return None
-        return row + self._delta
+        return line + self._delta
 
-    def to_template(self, row: int) -> Optional[int]:
-        if row in self._back:
-            return self._back[row]
-        if row in self.inserted:
+    def to_template(self, line: int) -> Optional[int]:
+        if line in self._back:
+            return self._back[line]
+        if line in self.inserted:
             return None
-        return row - self._delta
+        return line - self._delta
 
 
-def _match_rows(a: _Sheet, b: _Sheet, skip: _Skip) -> _RowMap:
-    """行の挿入・削除を考えて、違いが最も少なくなる対応を選ぶ（幅を限った編集距離）。"""
-    rows_a = {
-        r: {c: cell for c, cell in cells.items() if not skip.covers(r, c)} for r, cells in a.rows().items()
-    }
-    rows_a = {r: cells for r, cells in rows_a.items() if cells}
-    rows_b = b.rows()
-    last_a = max([0, *rows_a, *(area[2] for area in skip.inputs)])
-    if last_a > _MAX_ROWS:
-        return _RowMap()
-    size = max([last_a, *(r for r in rows_b if r <= last_a + _BAND)])
+@dataclass(frozen=True)
+class _Grid:
+    """行と列の対応の組。"""
 
-    def same(x: Optional[_Cell], y: Optional[_Cell]) -> bool:
-        if x is None or y is None:
-            return x is y
-        # 行がずれると Excel は数式の参照先も書き換えるので、数式どうしは同じとみなす
-        return x.key == y.key or (x.is_formula and y.is_formula)
+    rows: _LineMap = _LineMap()
+    cols: _LineMap = _LineMap()
+
+    @property
+    def shifted(self) -> bool:
+        return self.rows.shifted or self.cols.shifted
+
+    @property
+    def signature(self) -> Tuple[Tuple[int, ...], ...]:
+        return self.rows.inserted, self.rows.deleted, self.cols.inserted, self.cols.deleted
+
+    @property
+    def cost(self) -> int:
+        """挿入・削除のコスト。末尾の行が押し出されるぶんも含む。"""
+        return (_GAP + _TAIL) * sum(map(len, self.signature))
+
+    def to_answer(self, row: int, col: int) -> Optional[Tuple[int, int]]:
+        r, c = self.rows.to_answer(row), self.cols.to_answer(col)
+        return None if r is None or c is None else (r, c)
+
+    def to_template(self, row: int, col: int) -> Optional[Tuple[int, int]]:
+        r, c = self.rows.to_template(row), self.cols.to_template(col)
+        return None if r is None or c is None else (r, c)
+
+
+def _same(x: Optional[_Cell], y: Optional[_Cell]) -> bool:
+    if x is None or y is None:
+        return x is y
+    # 行や列がずれると Excel は数式の参照先も書き換えるので、数式どうしは同じとみなす
+    return x.key == y.key or (x.is_formula and y.is_formula)
+
+
+def _match_sheet(a: _Sheet, b: _Sheet, skip: _Skip) -> _Grid:
+    """行と列の挿入・削除を考えて、違いが最も少なくなる対応を選ぶ。"""
+    fixed = {pos: cell for pos, cell in a.cells.items() if not skip.covers(*pos)}
+    last_row = max([0, *(r for r, _ in fixed), *(area[2] for area in skip.inputs)])
+    last_col = max([0, *(c for _, c in fixed), *(area[3] for area in skip.inputs)])
+    if last_row > _MAX_ROWS:
+        return _Grid()
+
+    def leftover(grid: _Grid) -> int:
+        """対応を決めたあとに残る違いと、挿入・削除の量。"""
+        total = grid.cost
+        seen = set()
+        filled = set()  # 挿入された行・列のうち、中身のあるもの
+        for (r, c), y in b.cells.items():
+            pos = grid.to_template(r, c)
+            if pos is None:
+                filled.add(("row", r) if grid.rows.to_template(r) is None else ("col", c))
+                continue
+            if skip.covers(*pos):
+                continue
+            seen.add(pos)
+            if not _same(fixed.get(pos), y):
+                total += _CELL
+        for pos in fixed:
+            if pos not in seen and grid.to_answer(*pos) is not None:
+                total += _CELL
+        return total + _CELL * len(filled)
+
+    if leftover(_Grid()) <= _GAP + _TAIL:  # 1 行の挿入とみなしても、これより少なくはならない
+        return _Grid()
+
+    def edges(merges: Set[Bounds], first: int, last: int) -> Dict[int, Tuple[int, int]]:
+        """行（列）の番号 -> そこで始まる結合と終わる結合の数。"""
+        counts: Dict[int, Tuple[int, int]] = {}
+        for m in merges:
+            starts, ends = counts.get(m[first], (0, 0))
+            counts[m[first]] = (starts + 1, ends)
+            starts, ends = counts.get(m[last], (0, 0))
+            counts[m[last]] = (starts, ends + 1)
+        return counts
+
+    row_edges = edges(a.merges, 0, 2), edges(b.merges, 0, 2)
+    col_edges = edges(a.merges, 1, 3), edges(b.merges, 1, 3)
+
+    def match_rows(cols: _LineMap) -> _LineMap:
+        lines_a: _Lines = {}
+        lines_b: _Lines = {}
+        for (r, c), cell in fixed.items():
+            if cols.to_answer(c) is not None:
+                lines_a.setdefault(r, {})[c] = cell
+        for (r, c), cell in b.cells.items():
+            i = cols.to_template(c)
+            if i is not None:
+                lines_b.setdefault(r, {})[i] = cell
+        return _match_lines(lines_a, lines_b, last_row, skip.covers, row_edges)
+
+    def match_cols(rows: _LineMap) -> _LineMap:
+        lines_a: _Lines = {}
+        lines_b: _Lines = {}
+        for (r, c), cell in fixed.items():
+            if rows.to_answer(r) is not None:
+                lines_a.setdefault(c, {})[r] = cell
+        for (r, c), cell in b.cells.items():
+            i = rows.to_template(r)
+            if i is not None:
+                lines_b.setdefault(c, {})[i] = cell
+        return _match_lines(lines_a, lines_b, last_col, lambda c, r: skip.covers(r, c), col_edges)
+
+    # 行と列の両方がずれていることもあるので、片方の対応を使ってもう片方を決めることを繰り返す。
+    # どちらを先にするとうまくいくかは用紙によるので、両方試す
+    candidates = [_Grid()]
+    for rows_first in (True, False):
+        grid = _Grid()
+        for step in range(_ROUNDS):
+            if (step % 2 == 0) == rows_first:
+                updated = _Grid(match_rows(grid.cols), grid.cols)
+            else:
+                updated = _Grid(grid.rows, match_cols(grid.rows))
+            candidates.append(updated)
+            if step > 0 and updated.signature == grid.signature:
+                break
+            grid = updated
+            if leftover(grid) == grid.cost:
+                return grid  # 挿入・削除だけで説明がついた
+    return min(candidates, key=leftover)
+
+
+def _match_lines(
+    lines_a: _Lines, lines_b: _Lines, last: int, covers: Callable[[int, int], bool],
+    edges: Tuple[Dict[int, Tuple[int, int]], Dict[int, Tuple[int, int]]],
+) -> _LineMap:
+    """行（列）の対応を、幅を限った編集距離で決める。
+
+    last は原本で中身か記入欄のある最後の行（列）。edges は原本と回答の、結合の端がある行（列）。
+    """
+    edges_a, edges_b = edges
+    size = max([last, *(n for n in lines_b if n <= last + _BAND)])
 
     def cost(i: int, j: int) -> int:
-        x, y = rows_a.get(i, {}), rows_b.get(j, {})
-        total = 0
-        for c in x.keys() | y.keys():
-            if not same(x.get(c), y.get(c)) and not skip.covers(i, c):
+        x, y = lines_a.get(i, {}), lines_b.get(j, {})
+        total = 0 if edges_a.get(i) == edges_b.get(j) else _HINT
+        for n in x.keys() | y.keys():
+            if not _same(x.get(n), y.get(n)) and not covers(i, n):
                 total += _CELL
-                if total >= _ROW:
-                    return _ROW
+                if total >= _LINE:
+                    return _LINE
         return total
-
-    if all(cost(r, r) == 0 for r in range(1, size + 1)):
-        return _RowMap()
 
     PAIR, INSERT, DELETE = 0, 1, 2
     steps: Dict[Tuple[int, int], int] = {}
@@ -237,12 +370,12 @@ def _match_rows(a: _Sheet, b: _Sheet, skip: _Skip) -> _RowMap:
             if i > 0 and j - 1 in previous:
                 options.append((previous[j - 1] + cost(i, j), PAIR))
             if j - 1 in current:
-                tail = i == size and j not in rows_b
-                options.append((current[j - 1] + (_TAIL if tail else _GAP), INSERT))
+                gap = _GAP + _CELL if j in lines_b else _TAIL if i == size else _GAP
+                options.append((current[j - 1] + gap, INSERT))
             if i > 0 and j in previous:
-                tail = j == size and i not in rows_a
+                tail = j == size and i not in lines_a
                 options.append((previous[j] + (_TAIL if tail else _GAP), DELETE))
-            # 同点なら対応する行を優先する。挿入の位置が決まらないときは上のほうになり、
+            # 同点なら対応する行を優先する。挿入の位置が決まらないときは上（左）のほうになり、
             # ずれたおそれのある記入欄を広めに拾う
             current[j], steps[i, j] = min(options)
         previous = current
@@ -257,25 +390,14 @@ def _match_rows(a: _Sheet, b: _Sheet, skip: _Skip) -> _RowMap:
             pairs[i] = j
             i, j = i - 1, j - 1
         elif step == INSERT:
-            if i < size or j in rows_b:  # 末尾の空行は、削除のぶん下が空いただけ
+            if i < size or j in lines_b:  # 末尾の空行は、削除のぶん下が空いただけ
                 inserted.append(j)
             j -= 1
         else:
-            if j < size or i in rows_a:  # 末尾の空行は、挿入のぶん押し出されただけ
+            if j < size or i in lines_a:  # 末尾の空行は、挿入のぶん押し出されただけ
                 deleted.append(i)
             i -= 1
-    return _RowMap(pairs, tuple(reversed(inserted)), tuple(reversed(deleted)))
-
-
-def _runs(rows: Tuple[int, ...]) -> List[Tuple[int, int]]:
-    """[8, 9, 12] -> [(8, 9), (12, 12)]"""
-    runs: List[Tuple[int, int]] = []
-    for r in rows:
-        if runs and runs[-1][1] == r - 1:
-            runs[-1] = (runs[-1][0], r)
-        else:
-            runs.append((r, r))
-    return runs
+    return _LineMap(pairs, tuple(reversed(inserted)), tuple(reversed(deleted)))
 
 
 # ---- comparing -------------------------------------------------------------------
@@ -299,7 +421,7 @@ class Template:
         errors = [f"template: 原本が form_check に合いません: {reason}" for reason in check_form(config, book)]
         self._skip: Dict[str, _Skip] = {name: _Skip() for name in self._sheets}
         self._fixed: List[Tuple[str, str, Bounds]] = []
-        """番地で指定したフィールドの (名前, シート, 範囲)。行がずれると別のセルを読む"""
+        """番地で指定したフィールドの (名前, シート, 範囲)。行や列がずれると別のセルを読む"""
 
         for f in config.fields:
             if not isinstance(f.source, CellSource):
@@ -340,12 +462,12 @@ class Template:
         except Exception as e:
             raise HarvestError(f"原本と比べられません（{type(e).__name__}: {e}）") from None
         result = Comparison()
-        matched: Dict[str, _RowMap] = {}
+        matched: Dict[str, _Grid] = {}
         for name, a in self._sheets.items():
             b = answer.get(name)
             if a is not None and b is not None:  # グラフシートは有無だけを比べる
-                matched[name] = _match_rows(a, b, self._skip[name])
-        any_shift = any(rows.shifted for rows in matched.values())
+                matched[name] = _match_sheet(a, b, self._skip[name])
+        any_shift = any(grid.shifted for grid in matched.values())
         for name, a in self._sheets.items():
             b = answer.get(name)
             if name not in answer:
@@ -356,31 +478,37 @@ class Template:
             if name not in self._sheets:
                 result.changes.append(Change(name, "", "シートの追加"))
 
-        for field_name, sheet, (r1, _, r2, _) in self._fixed:
-            rows = matched.get(sheet)
-            if rows is not None and rows.shifted and any(rows.to_answer(r) != r for r in range(r1, r2 + 1)):
+        for field_name, sheet, (r1, c1, r2, c2) in self._fixed:
+            grid = matched.get(sheet)
+            if grid is None:
+                continue
+            moved = [what for what, line_map, first, last in (("行", grid.rows, r1, r2), ("列", grid.cols, c1, c2))
+                     if line_map.moves(first, last)]
+            if moved:
                 result.shifted[field_name] = (
-                    f"シート {sheet!r} の行が挿入か削除でずれていて、別のセルを読んでいるおそれがあります"
+                    f"シート {sheet!r} の{'と'.join(moved)}が挿入か削除でずれていて、別のセルを読んでいるおそれがあります"
                 )
         return result
 
-    def _compare_sheet(self, name: str, a: _Sheet, b: _Sheet, rows: _RowMap, any_shift: bool) -> List[Change]:
+    def _compare_sheet(self, name: str, a: _Sheet, b: _Sheet, grid: _Grid, any_shift: bool) -> List[Change]:
         skip = self._skip[name]
         found: List[Tuple[Tuple[int, int], Change]] = []
-        for kind, moved in (("行の挿入", rows.inserted), ("行の削除", rows.deleted)):
-            for first, last in _runs(moved):
-                found.append(((first, 0), Change(name, f"{first}:{last}", f"{kind}（{last - first + 1} 行）")))
+        for what, line_map, label in (("行", grid.rows, str), ("列", grid.cols, get_column_letter)):
+            for kind, moved in (("挿入", line_map.inserted), ("削除", line_map.deleted)):
+                for first, last in _runs(moved):
+                    found.append(((first, 0) if what == "行" else (0, first), Change(
+                        name, f"{label(first)}:{label(last)}", f"{what}の{kind}（{last - first + 1} {what}）")))
 
-        # 原本の位置 -> (原本の中身, 回答の中身)
+        # 回答での位置 -> (原本の中身, 回答の中身)
         both: Dict[Tuple[int, int], List[Optional[_Cell]]] = {}
         for (r, c), cell in a.cells.items():
-            j = rows.to_answer(r)
-            if j is not None and not skip.covers(r, c):
-                both[j, c] = [cell, None]
-        for (j, c), cell in b.cells.items():
-            i = rows.to_template(j)
-            if i is not None and not skip.covers(i, c):
-                both.setdefault((j, c), [None, None])[1] = cell
+            pos = grid.to_answer(r, c)
+            if pos is not None and not skip.covers(r, c):
+                both[pos] = [cell, None]
+        for (r, c), cell in b.cells.items():
+            origin = grid.to_template(r, c)
+            if origin is not None and not skip.covers(*origin):
+                both.setdefault((r, c), [None, None])[1] = cell
         for (j, c), (x, y) in both.items():
             if x is not None and y is not None:
                 if x.key == y.key:
@@ -396,14 +524,13 @@ class Template:
 
         expected: Set[Bounds] = set()
         for m in a.merges:
-            r1, r2 = rows.to_answer(m[0]), rows.to_answer(m[2])
-            if r1 is None or r2 is None:
-                continue
-            expected.add((r1, m[1], r2, m[3]))
+            start, end = grid.to_answer(m[0], m[1]), grid.to_answer(m[2], m[3])
+            if start is not None and end is not None:
+                expected.add((*start, *end))
         for kind, merges in (("結合の解除", expected - b.merges), ("セルの結合", b.merges - expected)):
             for m in merges:
-                i1, i2 = rows.to_template(m[0]), rows.to_template(m[2])
-                if i1 is None or i2 is None or skip.ignores((i1, m[1], i2, m[3])):
+                start, end = grid.to_template(m[0], m[1]), grid.to_template(m[2], m[3])
+                if start is None or end is None or skip.ignores((*start, *end)):
                     continue
                 found.append(((m[0], m[1]), Change(name, _bounds_name(m), kind)))
         found.sort(key=lambda item: (item[0], item[1].kind))

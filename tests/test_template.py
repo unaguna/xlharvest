@@ -169,6 +169,69 @@ def test_deleted_row_and_other_change(compare):
     assert set(result.shifted) == {"age", "joined"}
 
 
+def insert_cols(col, amount=1):
+    """Excel と同じように、結合セルもずらして列を挿入する。"""
+    def edit(wb, ws):
+        merges = [(m.min_row, m.min_col, m.max_row, m.max_col) for m in ws.merged_cells.ranges]
+        for r1, c1, r2, c2 in merges:
+            ws.unmerge_cells(start_row=r1, start_column=c1, end_row=r2, end_column=c2)
+        ws.insert_cols(col, amount)
+        for r1, c1, r2, c2 in merges:
+            ws.merge_cells(start_row=r1, start_column=c1 + amount * (c1 >= col),
+                           end_row=r2, end_column=c2 + amount * (c2 >= col))
+    return edit
+
+
+def test_inserted_columns(compare):
+    result = compare(insert_cols(2, 2))
+    assert lines(result) == ["用紙!B:C: 列の挿入（2 列）"]
+    assert set(result.shifted) == {"name", "age", "joined"}
+    assert "'用紙' の列が挿入か削除でずれていて" in result.shifted["age"]
+
+
+def test_column_position_is_narrowed_by_merges(compare):
+    """空の列が続く所でも、結合の端（F 列まで）から、記入欄より右の挿入だと分かる。"""
+    result = compare(insert_cols(7))
+    assert lines(result) == ["用紙!G:G: 列の挿入（1 列）"]
+    assert result.shifted == {}
+    assert lines(compare(insert_cols(7, 2))) == ["用紙!G:H: 列の挿入（2 列）"]
+
+
+def test_deleted_column(compare):
+    def edit(wb, ws):
+        for m in list(ws.merged_cells.ranges):
+            ws.unmerge_cells(str(m))
+        ws.delete_cols(1)
+        ws.merge_cells("A1:E1")
+        ws.merge_cells("B3:D3")
+    result = compare(edit)
+    # 結合 A1:F1 の左端ごと削除されたので、残った結合は新しいものに見える
+    assert lines(result) == ["用紙!A:A: 列の削除（1 列）", "用紙!A1:E1: セルの結合"]
+    assert set(result.shifted) == {"name", "age", "joined"}
+
+
+@pytest.mark.parametrize("row, col, fields", [
+    (8, 2, {"name", "age", "joined"}), (4, 7, {"age", "joined"}), (8, 7, {"joined"})])
+def test_rows_and_columns_together(compare, row, col, fields):
+    def edit(wb, ws):
+        insert_cols(col)(wb, ws)
+        insert(row)(wb, ws)
+    result = compare(edit)
+    letter = "ABCDEFG"[col - 1]
+    assert lines(result) == [f"用紙!{letter}:{letter}: 列の挿入（1 列）", f"用紙!{row}:{row}: 行の挿入（1 行）"]
+    assert set(result.shifted) == fields
+
+
+@pytest.mark.parametrize("cells", [
+    {"H3": "a", "H4": "b", "H5": "c", "H6": "d", "H7": "e"},  # 1 列まるごとの書き換え
+    {"J3": "メモ", "J4": "メモ", "J8": "メモ"},
+])
+def test_rewritten_column_is_not_a_shift(compare, cells):
+    result = compare(put(**cells))
+    assert result.shifted == {}
+    assert len(result.changes) == len(cells)
+
+
 def test_insertion_between_unlabeled_inputs_is_suspected(tmp_path):
     """見出しのない欄が続くとどこに挿入されたか決まらないので、欄全体を疑う。"""
     cells = {"A1": "題", "A3": "分野", "A10": "a", "A11": "b", "A12": "c"}
