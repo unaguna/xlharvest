@@ -26,7 +26,7 @@
 
 ```yaml
 - name: location
-  cell: {sheet: 別紙, address: B1}
+  cell: {sheet: 別紙, at: B1}
 ```
 
 ## 値の形

@@ -458,17 +458,35 @@
   <section id="id1">
 <span id="変更履歴"></span><h1>変更履歴<a class="headerlink" href="#id1" title="Link to this heading">#</a></h1>
 <section id="id2">
-<span id="0202026-12-29"></span><h2>0.2.0（2026-12-29）<a class="headerlink" href="#id2" title="Link to this heading">#</a></h2>
+<span id="未リリース"></span><h2>未リリース<a class="headerlink" href="#id2" title="Link to this heading">#</a></h2>
 <section id="id3">
-<span id="結果が変わる変更"></span><h3>結果が変わる変更<a class="headerlink" href="#id3" title="Link to this heading">#</a></h3>
+<span id="設定の書き換えが必要な変更"></span><h3>設定の書き換えが必要な変更<a class="headerlink" href="#id3" title="Link to this heading">#</a></h3>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">cell</span></code> の <code class="docutils literal notranslate"><span class="pre">address</span></code> と <code class="docutils literal notranslate"><span class="pre">defined_name</span></code> を廃止し、<code class="docutils literal notranslate"><span class="pre">at</span></code> にまとめました。<code class="docutils literal notranslate"><span class="pre">{address:</span> <span class="pre">C3}</span></code> は <code class="docutils literal notranslate"><span class="pre">{at:</span> <span class="pre">C3}</span></code> に、<code class="docutils literal notranslate"><span class="pre">{defined_name:</span> <span class="pre">氏名}</span></code> は <code class="docutils literal notranslate"><span class="pre">{at:</span> <span class="pre">氏名}</span></code> に書き換えてください。<code class="docutils literal notranslate"><span class="pre">cell:</span> <span class="pre">C3</span></code> の短縮形はそのまま使えます（<a class="reference internal" href="config.html#id3"><span class="std std-ref">名前の定義で指定する</span></a>）</p></li>
+<li><p>複数のセルを指す名前を 1 つのセルとして読むと、左上を読まずにエラーにするようになりました。範囲全体を読むには <code class="docutils literal notranslate"><span class="pre">{range:</span> <span class="pre">回答欄}</span></code> と書いてください。離れた複数の範囲を指す名前もエラーにします</p></li>
+</ul>
+</section>
+<section id="id4">
+<span id="追加"></span><h3>追加<a class="headerlink" href="#id4" title="Link to this heading">#</a></h3>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">range</span></code> に「名前の定義」の名前を書いて、範囲全体をリストで読めるようになりました</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">find</span></code> の <code class="docutils literal notranslate"><span class="pre">within</span></code> にも「名前の定義」の名前を書けるようになりました</p></li>
+<li><p>短縮形でも <code class="docutils literal notranslate"><span class="pre">cell:</span> <span class="pre">氏名</span></code> のように名前を書けるようになりました</p></li>
+</ul>
+</section>
+</section>
+<section id="id5">
+<span id="0202026-12-29"></span><h2>0.2.0（2026-12-29）<a class="headerlink" href="#id5" title="Link to this heading">#</a></h2>
+<section id="id6">
+<span id="結果が変わる変更"></span><h3>結果が変わる変更<a class="headerlink" href="#id6" title="Link to this heading">#</a></h3>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">type:</span> <span class="pre">string</span></code>（既定）のフィールドで、数値のセルを Excel の表示形式どおりの文字列にするようになりました。たとえば <code class="docutils literal notranslate"><span class="pre">00000</span></code> の書式で「00123」と見えるセルは、<code class="docutils literal notranslate"><span class="pre">123</span></code> ではなく <code class="docutils literal notranslate"><span class="pre">00123</span></code> になります。<code class="docutils literal notranslate"><span class="pre">extract</span></code> と <code class="docutils literal notranslate"><span class="pre">find</span></code> も同じ文字列で照合します。中身の値が必要な項目には <code class="docutils literal notranslate"><span class="pre">type:</span> <span class="pre">number</span></code> か <code class="docutils literal notranslate"><span class="pre">integer</span></code> を指定してください（<a class="reference internal" href="output.html#id2"><span class="std std-ref">数値の表示形式</span></a>、<a class="reference external" href="https://github.com/unaguna/xlharvest/issues/9">#9</a>）</p></li>
 <li><p>数値を Excel と同じ有効 15 桁に丸めるようになりました（<a class="reference external" href="https://github.com/unaguna/xlharvest/issues/9">#9</a>）</p></li>
 <li><p>ディレクトリやワイルドカードで指定したとき、名前が <code class="docutils literal notranslate"><span class="pre">.</span></code> で始まるファイルとフォルダを除外するようになりました。対象にするには <code class="docutils literal notranslate"><span class="pre">--include-hidden</span></code> を付けます（<a class="reference external" href="https://github.com/unaguna/xlharvest/issues/22">#22</a>）</p></li>
 </ul>
 </section>
-<section id="id4">
-<span id="追加"></span><h3>追加<a class="headerlink" href="#id4" title="Link to this heading">#</a></h3>
+<section id="id7">
+<span id="追加-1"></span><h3>追加<a class="headerlink" href="#id7" title="Link to this heading">#</a></h3>
 <ul class="simple">
 <li><p>想定した用紙かどうかを確認する <a class="reference internal" href="config.html#form-check"><span class="std std-ref"><code class="docutils literal notranslate"><span class="pre">form_check</span></code></span></a>（<a class="reference external" href="https://github.com/unaguna/xlharvest/issues/17">#17</a>）</p></li>
 <li><p>選ばれた選択肢を見出しで取り出す <a class="reference internal" href="config.html#labels"><span class="std std-ref"><code class="docutils literal notranslate"><span class="pre">labels</span></code></span></a> と、空欄の位置を残す <a class="reference internal" href="config.html#keep-empty"><span class="std std-ref"><code class="docutils literal notranslate"><span class="pre">keep_empty</span></code></span></a>（<a class="reference external" href="https://github.com/unaguna/xlharvest/issues/8">#8</a>）</p></li>
@@ -477,8 +495,8 @@
 </ul>
 </section>
 </section>
-<section id="id5">
-<span id="0102026-12-23"></span><h2>0.1.0（2026-12-23）<a class="headerlink" href="#id5" title="Link to this heading">#</a></h2>
+<section id="id8">
+<span id="0102026-12-23"></span><h2>0.1.0（2026-12-23）<a class="headerlink" href="#id8" title="Link to this heading">#</a></h2>
 <p>最初のバージョンです。このバージョンの説明は、<a class="reference external" href="https://github.com/unaguna/xlharvest/blob/v0.1.0/README.md">当時の README</a> を見てください。</p>
 </section>
 </section>
@@ -521,12 +539,17 @@
   </div>
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id2">0.2.0（2026-12-29）</a><ul class="nav section-nav flex-column">
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id3">結果が変わる変更</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id2">未リリース</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id3">設定の書き換えが必要な変更</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id4">追加</a></li>
 </ul>
 </li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id5">0.1.0（2026-12-23）</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id5">0.2.0（2026-12-29）</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id6">結果が変わる変更</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id7">追加</a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id8">0.1.0（2026-12-23）</a></li>
 </ul>
   </nav></div>
 

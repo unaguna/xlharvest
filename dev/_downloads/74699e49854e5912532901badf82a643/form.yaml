@@ -55,8 +55,7 @@ fields:
       range: C13:C17
 
   - name: comment
-    cell:
-      defined_name: 回答_自由記述
+    cell: 回答_自由記述   # Excel の「名前の定義」
 
   # ===== 別シートから取得 =====
   - name: location
@@ -68,5 +67,5 @@ fields:
   - name: available_from
     cell:
       sheet: 別紙
-      address: B2
+      at: B2
     type: date

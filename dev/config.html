@@ -475,7 +475,7 @@
 
 <span class="nt">fields</span><span class="p">:</span>
 <span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">name</span><span class="w">           </span><span class="c1"># 出力のキー名 / CSV の列名</span>
-<span class="w">    </span><span class="nt">cell</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">C3</span><span class="w">             </span><span class="c1"># 番地だけなら短縮形で書ける</span>
+<span class="w">    </span><span class="nt">cell</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">C3</span><span class="w">             </span><span class="c1"># 番地か名前だけなら短縮形で書ける</span>
 <span class="w">    </span><span class="nt">required</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span><span class="w">       </span><span class="c1"># 空欄ならそのファイルをエラーにする</span>
 
 <span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">department</span>
@@ -497,7 +497,7 @@
 <div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><span class="nt">form_check</span><span class="p">:</span>
 <span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">cell</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">A1</span>
 <span class="w">    </span><span class="nt">expect</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2026年度 調査票 v2</span><span class="w">                  </span><span class="c1"># 値全体がこのとおりであること</span>
-<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">cell</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">sheet</span><span class="p">:</span><span class="w"> </span><span class="nv">別紙</span><span class="p p-Indicator">,</span><span class="nt"> address</span><span class="p">:</span><span class="w"> </span><span class="nv">A1</span><span class="p p-Indicator">}</span>
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">cell</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">sheet</span><span class="p">:</span><span class="w"> </span><span class="nv">別紙</span><span class="p p-Indicator">,</span><span class="nt"> at</span><span class="p">:</span><span class="w"> </span><span class="nv">A1</span><span class="p p-Indicator">}</span>
 <span class="w">    </span><span class="nt">expect</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">match</span><span class="p">:</span><span class="w"> </span><span class="s">"^希望勤務地"</span><span class="p p-Indicator">}</span><span class="w">              </span><span class="c1"># 正規表現などのパターンでも書ける</span>
 </pre></div>
 </div>
@@ -586,46 +586,64 @@
 </tr>
 </thead>
 <tbody>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">address</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">at</span></code></p></td>
 <td><p>位置</p></td>
-<td><p>セル番地</p></td>
+<td><p>1 つのセル。セル番地か、Excel の「名前の定義」の名前（<a class="reference internal" href="#id3">詳細</a>）</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">defined_name</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">find</span></code></p></td>
 <td><p>位置</p></td>
-<td><p>Excel の「名前の定義」が指すセル（範囲ならその左上）</p></td>
+<td><p>中身がパターンに一致するセル。<code class="docutils literal notranslate"><span class="pre">within</span></code>（検索範囲。番地 <code class="docutils literal notranslate"><span class="pre">A1:H30</span></code> か、「名前の定義」の名前）と <code class="docutils literal notranslate"><span class="pre">nth</span></code>（何番目の一致を使うか）も書ける。<code class="docutils literal notranslate"><span class="pre">nth</span></code> を省略して一致が 0 件や複数件ならエラー</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">find</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">range</span></code></p></td>
 <td><p>位置</p></td>
-<td><p>中身がパターンに一致するセル。<code class="docutils literal notranslate"><span class="pre">within</span></code>（検索範囲）と <code class="docutils literal notranslate"><span class="pre">nth</span></code>（何番目の一致を使うか）も書ける。<code class="docutils literal notranslate"><span class="pre">nth</span></code> を省略して一致が 0 件や複数件ならエラー</p></td>
+<td><p>範囲。番地（<code class="docutils literal notranslate"><span class="pre">C13:C17</span></code>）か、「名前の定義」の名前。値は空セルを除いたリスト（複数列なら 1 行目の左から右、2 行目…の順に 1 列に並べる）</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">range</span></code></p></td>
-<td><p>位置</p></td>
-<td><p>範囲。値は空セルを除いたリスト（複数列なら 1 行目の左から右、2 行目…の順に 1 列に並べる）</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">offset</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">offset</span></code></p></td>
 <td><p>補助</p></td>
 <td><p>位置からのずらし量 <code class="docutils literal notranslate"><span class="pre">{row:</span> <span class="pre">下へ,</span> <span class="pre">col:</span> <span class="pre">右へ}</span></code>。負数で上・左</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">offset_from</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">offset_from</span></code></p></td>
 <td><p>補助</p></td>
 <td><p>位置が結合セルのとき、<code class="docutils literal notranslate"><span class="pre">start</span></code>（既定: 左上）と <code class="docutils literal notranslate"><span class="pre">end</span></code>（右下）のどちらから数えるか。ずらした先が同じ結合セルの内側に入るとエラー（見出しを値として読まないため）</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">size</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">size</span></code></p></td>
 <td><p>補助</p></td>
 <td><p>位置から範囲で取るとき <code class="docutils literal notranslate"><span class="pre">{rows:</span> <span class="pre">5,</span> <span class="pre">cols:</span> <span class="pre">1}</span></code>。値はリスト</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">labels</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">labels</span></code></p></td>
 <td><p>補助</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">range</span></code> / <code class="docutils literal notranslate"><span class="pre">size</span></code> の各セルから選択肢の見出しへのずらし量 <code class="docutils literal notranslate"><span class="pre">{row:</span> <span class="pre">下へ,</span> <span class="pre">col:</span> <span class="pre">右へ}</span></code>。値は選択された見出しのリスト（<a class="reference internal" href="#labels">詳細</a>）</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">sheet</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">sheet</span></code></p></td>
 <td><p>補助</p></td>
 <td><p>このフィールドだけ別シートから読む。最上位の <code class="docutils literal notranslate"><span class="pre">sheet</span></code> を省略したときは必須</p></td>
 </tr>
 </tbody>
 </table>
 </div>
+<p><code class="docutils literal notranslate"><span class="pre">at</span></code> だけなら、<code class="docutils literal notranslate"><span class="pre">cell:</span> <span class="pre">C3</span></code> や <code class="docutils literal notranslate"><span class="pre">cell:</span> <span class="pre">氏名</span></code> のように短く書けます。</p>
 <p>結合セルの一部を指したときは、結合範囲の左上の値を読みます。</p>
+<section id="id3">
+<span id="名前の定義で指定する"></span><h3>名前の定義で指定する<a class="headerlink" href="#id3" title="Link to this heading">#</a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">at</span></code>、<code class="docutils literal notranslate"><span class="pre">range</span></code>、<code class="docutils literal notranslate"><span class="pre">find</span></code> の <code class="docutils literal notranslate"><span class="pre">within</span></code> には、番地の代わりに Excel の「名前の定義」の名前を書けます。1 つの値なら <code class="docutils literal notranslate"><span class="pre">at</span></code>（または短縮形）、リストなら <code class="docutils literal notranslate"><span class="pre">range</span></code> です。<code class="docutils literal notranslate"><span class="pre">form_check</span></code> の <code class="docutils literal notranslate"><span class="pre">cell</span></code> でも同じように使えます（<code class="docutils literal notranslate"><span class="pre">range</span></code> を除く）。</p>
+<div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">name</span>
+<span class="w">    </span><span class="nt">cell</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">氏名</span><span class="w">                   </span><span class="c1"># 1 つのセルを指す名前</span>
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">answers</span>
+<span class="w">    </span><span class="nt">cell</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">range</span><span class="p">:</span><span class="w"> </span><span class="nv">回答欄</span><span class="p p-Indicator">}</span><span class="w">        </span><span class="c1"># 範囲を指す名前。範囲全体をリストで読む</span>
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">joined_on</span>
+<span class="w">    </span><span class="nt">cell</span><span class="p">:</span>
+<span class="w">      </span><span class="nt">find</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">text</span><span class="p">:</span><span class="w"> </span><span class="nv">入社日</span><span class="p p-Indicator">,</span><span class="nt"> within</span><span class="p">:</span><span class="w"> </span><span class="nv">基本情報欄</span><span class="p p-Indicator">}</span><span class="w">   </span><span class="c1"># 名前の範囲の中から見出しを探す</span>
+<span class="w">      </span><span class="nt">offset</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">col</span><span class="p">:</span><span class="w"> </span><span class="nv">1</span><span class="p p-Indicator">}</span>
+</pre></div>
+</div>
+<ul class="simple">
+<li><p>名前の指す範囲は、回答ファイルごとの定義に従います。用紙で範囲を広げても、設定を直す必要はありません</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">at</span></code> に複数のセルを指す名前を書くとエラーになります。1 つの結合セルを指す名前は使えます</p></li>
+<li><p>離れた複数の範囲を指す名前は、どこに書いてもエラーになります</p></li>
+<li><p>番地として読めない文字列は名前とみなします。そのため <code class="docutils literal notranslate"><span class="pre">C1O</span></code> のような番地の書き間違いは、設定の読み込み時ではなく、回答ファイルを読むときに「名前の定義がありません」というエラーになります</p></li>
+<li><p>名前が別のシートを指していれば、そのシートから読みます</p></li>
+</ul>
+</section>
 <section id="labels">
 <span id="選ばれた選択肢を見出しで取り出すlabels"></span><h3>選ばれた選択肢を見出しで取り出す（<code class="docutils literal notranslate"><span class="pre">labels</span></code>）<a class="headerlink" href="#labels" title="Link to this heading">#</a></h3>
 <p>チェック欄の範囲に <code class="docutils literal notranslate"><span class="pre">labels</span></code> を付けると、「○」などの印が付いたセルの見出しをリストにします。</p>
@@ -641,7 +659,7 @@
 <li><p>選択されたセルの見出しが空のときもエラーにします</p></li>
 <li><p>1 つも選択されていなければ空欄として扱います（<code class="docutils literal notranslate"><span class="pre">required</span></code> や <code class="docutils literal notranslate"><span class="pre">default</span></code> が効きます）</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">extract</span></code> は見出しにかけます。<code class="docutils literal notranslate"><span class="pre">type</span></code> は <code class="docutils literal notranslate"><span class="pre">string</span></code> だけです</p></li>
-<li><p>使えるのは 1 列か 1 行の範囲だけです</p></li>
+<li><p>使えるのは 1 列か 1 行の範囲だけです。<code class="docutils literal notranslate"><span class="pre">range</span></code> に名前を書いたときは、回答ファイルを読むときに確かめます</p></li>
 </ul>
 </section>
 <section id="keep-empty">
@@ -769,6 +787,7 @@
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#key-on-duplicate">重複提出の検出（<code class="docutils literal notranslate"><span class="pre">key</span></code> / <code class="docutils literal notranslate"><span class="pre">on_duplicate</span></code>）</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id2">フィールドの項目</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#cell">セルから取得（<code class="docutils literal notranslate"><span class="pre">cell</span></code>）</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id3">名前の定義で指定する</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#labels">選ばれた選択肢を見出しで取り出す（<code class="docutils literal notranslate"><span class="pre">labels</span></code>）</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#keep-empty">空欄の位置を残す（<code class="docutils literal notranslate"><span class="pre">keep_empty</span></code>）</a></li>
 </ul>
