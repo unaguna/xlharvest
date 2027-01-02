@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import datetime as dt
+import re
+import unicodedata
 import warnings
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
@@ -130,7 +132,8 @@ class Book:
 
     # ---- locating ------------------------------------------------------------
 
-    def resolve_name(self, name: str, ws: Worksheet) -> Tuple[Worksheet, int, int]:
+    def resolve_name(self, name: str, ws: Worksheet) -> Tuple[Worksheet, Bounds]:
+        """名前の定義が指すシートと範囲。"""
         dn = ws.defined_names.get(name) or self.wb.defined_names.get(name)
         if dn is None:
             for other in self.wb.worksheets:
@@ -138,21 +141,38 @@ class Book:
                     dn = other.defined_names[name]
                     break
         if dn is None:
-            raise HarvestError(f"名前の定義 {name!r} がありません")
+            hint = "（セル番地の書き間違いの可能性もあります）" if _like_cell_ref(name) else ""
+            raise HarvestError(f"名前の定義 {name!r} がありません{hint}")
         try:
             destinations = list(dn.destinations)
         except Exception:
             destinations = []
         if not destinations:
             raise HarvestError(f"名前の定義 {name!r} はセルを指していません（{dn.attr_text}）")
+        if len(destinations) > 1:
+            raise HarvestError(
+                f"名前の定義 {name!r} は離れた複数の範囲を指しているので読めません（{dn.attr_text}）"
+            )
         sheet_title, ref = destinations[0]
         if sheet_title not in self.wb.sheetnames:
             raise HarvestError(f"名前の定義 {name!r} の参照先シート {sheet_title!r} がありません")
         try:
-            r1, c1, _, _ = parse_range_ref(ref)
+            bounds = parse_range_ref(ref)
         except ValueError:
             raise HarvestError(f"名前の定義 {name!r} の参照先を読めません（{dn.attr_text}）") from None
-        return self.sheet(sheet_title), r1, c1
+        return self.sheet(sheet_title), bounds
+
+    def resolve_cell_name(self, name: str, ws: Worksheet) -> Tuple[Worksheet, int, int]:
+        """1 つのセル（か 1 つの結合セル）を指す名前の、シートと左上の位置。"""
+        ws, (r1, c1, r2, c2) = self.resolve_name(name, ws)
+        if (r1, c1) != (r2, c2):
+            merged = self.merged_bounds(ws, r1, c1)
+            if merged is None or not _inside(merged, r2, c2):
+                raise HarvestError(
+                    f"名前の定義 {name!r} は複数のセル（{cell_name(r1, c1)}:{cell_name(r2, c2)}）を指しています。"
+                    f"範囲で読むときは {{range: {name}}} と書いてください"
+                )
+        return ws, r1, c1
 
     def find(self, ws: Worksheet, find: Find) -> Tuple[int, int]:
         if find.within is not None:
@@ -214,15 +234,18 @@ class Book:
         dr, dc = src.offset
 
         if src.range is not None:
-            r1, c1, r2, c2 = src.range
+            if isinstance(src.range, str):
+                ws, (r1, c1, r2, c2) = self.resolve_name(src.range, ws)
+            else:
+                r1, c1, r2, c2 = src.range
             bounds = (r1 + dr, c1 + dc, r2 + dr, c2 + dc)
             _check_bounds(bounds)
             return ws, bounds
 
-        if src.address is not None:
-            row, col = src.address
-        elif src.defined_name is not None:
-            ws, row, col = self.resolve_name(src.defined_name, ws)
+        if isinstance(src.at, str):
+            ws, row, col = self.resolve_cell_name(src.at, ws)
+        elif src.at is not None:
+            row, col = src.at
         elif src.find is not None:
             row, col = self.find(ws, src.find)
         else:
@@ -256,6 +279,11 @@ def _shown(cell: Any) -> Any:
     if isinstance(v, (int, float, dt.timedelta)):  # 表示形式の参照は遅いので、関係する値だけ
         return with_format(v, cell.number_format)
     return v
+
+
+def _like_cell_ref(name: str) -> bool:
+    """C1O や C13C17、全角の Ｃ３ のように、セル番地を書き間違えたように見える名前か。"""
+    return re.fullmatch(r"[A-Za-z]{1,3}[0-9][0-9A-Za-z]*", unicodedata.normalize("NFKC", name)) is not None
 
 
 def _inside(bounds: Bounds, row: int, col: int) -> bool:

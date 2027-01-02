@@ -47,8 +47,8 @@ def test_patterns_and_numbers(book):
 def test_all_items_must_match(book):
     p = book({"S": {"A1": "調査票", "B2": "山田"}, "別紙": {"A1": "旧"}})
     ok = {"cell": "A1", "expect": "調査票"}
-    r = check(p, ok, {"cell": {"sheet": "別紙", "address": "A1"}, "expect": "新"},
-              {"cell": {"sheet": "ない", "address": "A1"}, "expect": "x"},
+    r = check(p, ok, {"cell": {"sheet": "別紙", "at": "A1"}, "expect": "新"},
+              {"cell": {"sheet": "ない", "at": "A1"}, "expect": "x"},
               {"cell": {"find": {"text": "版"}, "offset": {"col": 1}}, "expect": "2"})
     assert len(r.errors) == 3
     assert "シート '別紙' のセル A1 が '新' に一致しません" in r.errors[0][1]
@@ -74,7 +74,7 @@ def test_merged_title(book):
     ([{"cell": "A1", "expect": True}], "form_check[0].expect: 空でない文字列"),
     ([{"cell": "A1", "expect": {"match": "("}}], "正規表現として読めません"),
     ([{"cell": {"range": "A1:A2"}, "expect": "x"}], "range / size は使えません"),
-    ([{"cell": "A", "expect": "x"}], "form_check[0].cell: セル番地"),
+    ([{"cell": "A-", "expect": "x"}], "form_check[0].cell: セル番地"),
 ])
 def test_config_errors(value, expected):
     with pytest.raises(ConfigError) as e:
@@ -87,7 +87,7 @@ def test_config_needs_sheet():
     data = {"fields": [{"name": "a", "file": "stem"}], "form_check": [{"cell": "A1", "expect": "x"}]}
     with pytest.raises(ConfigError, match="読むシートが決まりません"):
         parse_config(data)
-    data["form_check"][0]["cell"] = {"address": "A1", "sheet": "S"}
+    data["form_check"][0]["cell"] = {"at": "A1", "sheet": "S"}
     assert len(parse_config(data).form_check) == 1
 
 

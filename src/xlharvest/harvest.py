@@ -7,7 +7,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from . import convert as conv
 from .book import Book, cell_name
-from .config import CellSource, Config, FieldDef, FileSource
+from .config import CellSource, Config, FieldDef, FileSource, labels_problem
 from .errors import HarvestError
 from .inputs import InputFile
 
@@ -132,8 +132,12 @@ def selected_labels(f: FieldDef, src: CellSource, book: Book, config: Config) ->
     """範囲のうち選択の印があるセルの見出しを、範囲の順に並べる。"""
     assert src.labels is not None
     ws, bounds = book.locate(src, config.sheet)
-    r1, c1, _, c2 = bounds
+    r1, c1, r2, c2 = bounds
     width = c2 - c1 + 1
+    # 番地の範囲は設定の読み込み時に確かめてある。名前の範囲はブックを読むまで大きさが分からない
+    problem = labels_problem(src.labels, r2 - r1 + 1, width)
+    if problem is not None:
+        raise HarvestError(f"labels は使えません: {problem}（範囲 {cell_name(r1, c1)}:{cell_name(r2, c2)}）")
     labels: List[Any] = []
     for i, mark in enumerate(book.values(ws, bounds)):
         if f.strip and isinstance(mark, str):

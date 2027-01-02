@@ -22,7 +22,7 @@ def test_sheet_selection(book):
     assert one({"cell": "A1"}, p) == "first"
     assert one({"cell": "A1"}, p, sheet="別紙") == "second"
     assert one({"cell": "A1"}, p, sheet=1) == "second"
-    assert one({"cell": {"address": "A1", "sheet": "別紙"}}, p, sheet="一枚目") == "second"
+    assert one({"cell": {"at": "A1", "sheet": "別紙"}}, p, sheet="一枚目") == "second"
     r = one({"cell": "A1"}, p, sheet="ない")
     assert "シート 'ない' がありません" in r.errors[0][1]
 
@@ -32,24 +32,54 @@ def test_active_sheet_is_not_used(book):
     p = book({"回答用紙": {"C3": "山田"}, "表紙": {"C3": "記入例"}}, active=1)
     assert one({"cell": "C3"}, p, sheet="回答用紙") == "山田"
     assert one({"cell": "C3"}, p, sheet=0) == "山田"
-    assert one({"cell": {"address": "C3", "sheet": "回答用紙"}}, p, sheet=None) == "山田"
+    assert one({"cell": {"at": "C3", "sheet": "回答用紙"}}, p, sheet=None) == "山田"
 
 
 def test_defined_name(book):
     p = book({"S": {"B20": "自由記述です", "A1": "見出し", "A4": 100}},
              merges={"S": ["B20:F24"]},
-             names={"回答_自由記述": "'S'!$B$20", "合計見出し": "'S'!$A$1:$B$1"})
-    assert one({"cell": {"defined_name": "回答_自由記述"}}, p) == "自由記述です"
-    assert one({"cell": {"defined_name": "合計見出し", "offset": {"row": 3}}, "type": "integer"}, p) == 100
-    r = one({"cell": {"defined_name": "ない"}}, p)
-    assert "名前の定義 'ない' がありません" in r.errors[0][1]
+             names={"回答_自由記述": "'S'!$B$20", "合計見出し": "'S'!$A$1",
+                    "結合全体": "'S'!$B$20:$F$24"})
+    assert one({"cell": {"at": "回答_自由記述"}}, p) == "自由記述です"
+    assert one({"cell": {"at": "合計見出し", "offset": {"row": 3}}, "type": "integer"}, p) == 100
+    assert one({"cell": "回答_自由記述"}, p) == "自由記述です"
+    # 1 つの結合セルを指す名前は、複数セルの参照でも 1 つのセルとして読む
+    assert one({"cell": "結合全体"}, p) == "自由記述です"
+    r = one({"cell": "ない"}, p)
+    assert r.errors == [("v", "名前の定義 'ない' がありません")]
+    for typo in ("C1O", "Ｃ３"):
+        r = one({"cell": typo}, p)
+        assert r.errors == [("v", f"名前の定義 {typo!r} がありません（セル番地の書き間違いの可能性もあります）")]
+
+
+def test_defined_name_of_range(book):
+    p = book({"S": {"C1": "a", "C3": "c", "D1": "x", "D3": "z"}}, merges={"S": ["A1:A2"]},
+             names={"回答欄": "'S'!$C$1:$C$3", "飛び": "'S'!$C$1,'S'!$C$3", "一つ": "'S'!$C$1",
+                    "結合より広い": "'S'!$A$1:$A$3"})
+    assert one({"cell": {"range": "回答欄"}}, p) == ["a", "c"]
+    assert one({"cell": {"range": "回答欄"}, "keep_empty": True}, p) == ["a", None, "c"]
+    assert one({"cell": {"range": "回答欄", "offset": {"col": 1}}}, p) == ["x", "z"]
+    assert one({"cell": {"range": "一つ"}}, p) == ["a"]
+    assert one({"cell": {"at": "一つ", "size": {"rows": 3}}}, p) == ["a", "c"]
+    # 左上だけを黙って読まない
+    r = one({"cell": "回答欄"}, p)
+    assert r.errors == [("v", "名前の定義 '回答欄' は複数のセル（C1:C3）を指しています。"
+                              "範囲で読むときは {range: 回答欄} と書いてください")]
+    assert "複数のセル（A1:A3）" in one({"cell": "結合より広い"}, p).errors[0][1]
+    for cell in ("飛び", {"range": "飛び"}):
+        assert "離れた複数の範囲" in one({"cell": cell}, p).errors[0][1]
+
+
+def test_defined_name_of_range_on_another_sheet(book):
+    p = book({"S": {"A1": "S"}, "T": {"A1": "t1", "A2": "t2"}}, names={"別": "'T'!$A$1:$A$2"})
+    assert one({"cell": {"range": "別"}}, p, sheet="S") == ["t1", "t2"]
 
 
 def test_range_skips_blanks(book):
     p = book({"S": {"C20": "a", "C22": " b ", "C24": "c"}})
     assert one({"cell": {"range": "C20:C24"}}, p) == ["a", "b", "c"]
     assert one({"cell": {"range": "C20:C24", "offset": {"col": 1}}}, p) == []
-    assert one({"cell": {"address": "C20", "size": {"rows": 3}}}, p) == ["a", "b"]
+    assert one({"cell": {"at": "C20", "size": {"rows": 3}}}, p) == ["a", "b"]
 
 
 def test_find_with_offset_and_merge(book):
@@ -71,9 +101,9 @@ def test_offset_inside_same_merge_is_error(book):
     r = one({"cell": {"find": {"match": "^メール"}, "offset": {"col": 1}}}, p)
     assert r.errors == [("v", "ずらした先 C6 が、起点の結合セル B6:C6 の内側です。"
                               "offset_from: end を指定するか、結合範囲の外まで offset を大きくしてください")]
-    r = one({"cell": {"address": "B7", "offset": {"row": 1}}}, p)
+    r = one({"cell": {"at": "B7", "offset": {"row": 1}}}, p)
     assert "ずらした先 B8 が、起点の結合セル B7:B8 の内側です" in r.errors[0][1]
-    r = one({"cell": {"address": "C6", "offset": {"col": -1}, "offset_from": "end"}}, p)
+    r = one({"cell": {"at": "C6", "offset": {"col": -1}, "offset_from": "end"}}, p)
     assert "B6:C6 の内側です。結合範囲の外まで" in r.errors[0][1]
     r = one({"cell": {"find": {"match": "^メール"}, "offset": {"col": 1}, "size": {"cols": 2}}}, p)
     assert "B6:C6 の内側です" in r.errors[0][1]
@@ -81,7 +111,7 @@ def test_offset_inside_same_merge_is_error(book):
     assert one({"cell": {"find": {"match": "^メール"}, "offset": {"col": 2}}}, p) == "a@example.com"
     assert one({"cell": {"find": {"match": "^メール"}, "offset": {"col": 1}, "offset_from": "end"}},
                p) == "a@example.com"
-    assert one({"cell": {"address": "B7", "offset": {"row": 1}, "offset_from": "end"}}, p) is None
+    assert one({"cell": {"at": "B7", "offset": {"row": 1}, "offset_from": "end"}}, p) is None
     assert one({"cell": "C6"}, p) == "メールアドレス"
 
 
@@ -107,7 +137,7 @@ def test_find_scans_row_major(book):
 
 def test_offset_out_of_sheet(book):
     p = book({"S": {"A1": "x"}})
-    r = one({"cell": {"address": "A1", "offset": {"col": -1}}}, p)
+    r = one({"cell": {"at": "A1", "offset": {"col": -1}}}, p)
     assert "範囲外" in r.errors[0][1]
 
 
@@ -325,14 +355,14 @@ def test_defined_name_scopes_and_errors(tmp_path):
     p = tmp_path / "names.xlsx"
     wb.save(p)
 
-    assert one({"cell": {"defined_name": "ローカル"}}, p) == "S のローカル"
+    assert one({"cell": {"at": "ローカル"}}, p) == "S のローカル"
     # ブック全体の名前が別シートを指していれば、そのシートから読む
-    assert one({"cell": {"defined_name": "別シート"}}, p) == "T の値"
+    assert one({"cell": {"at": "別シート"}}, p) == "T の値"
     # 読んでいるシート以外のシートの名前も見つける
-    assert one({"cell": {"defined_name": "Tのローカル"}}, p) == "T の値"
-    r = one({"cell": {"defined_name": "定数"}}, p)
+    assert one({"cell": {"at": "Tのローカル"}}, p) == "T の値"
+    r = one({"cell": {"at": "定数"}}, p)
     assert "名前の定義 '定数' はセルを指していません（42）" in r.errors[0][1]
-    r = one({"cell": {"defined_name": "消えたシート"}}, p)
+    r = one({"cell": {"at": "消えたシート"}}, p)
     assert "参照先シート 'Nope' がありません" in r.errors[0][1]
 
 
@@ -340,8 +370,8 @@ def test_range_and_size_over_merged_and_multiple_columns(book):
     p = book({"S": {"A1": "結合", "A2": "x", "B2": "y"}}, merges={"S": ["A1:B1"]})
     # 行優先で並び、結合範囲の左上以外は空として除かれる
     assert one({"cell": {"range": "A1:B2"}}, p) == ["結合", "x", "y"]
-    assert one({"cell": {"address": "A1", "size": {"rows": 2, "cols": 2}}}, p) == ["結合", "x", "y"]
-    r = one({"cell": {"address": "A1", "size": {"rows": 2}, "offset": {"row": -1}}}, p)
+    assert one({"cell": {"at": "A1", "size": {"rows": 2, "cols": 2}}}, p) == ["結合", "x", "y"]
+    r = one({"cell": {"at": "A1", "size": {"rows": 2}, "offset": {"row": -1}}}, p)
     assert "範囲外" in r.errors[0][1]
     r = one({"cell": {"range": "A1:A2", "offset": {"row": -1}}}, p)
     assert "範囲外" in r.errors[0][1]
@@ -424,6 +454,17 @@ def test_labels_with_merged_cells(book):
     assert _labels(p, cell={"labels": {"col": 2}}) == ["営業"]
 
 
+def test_labels_with_defined_name(book):
+    p = book({"S": {**CHOICES, "C2": "○"}},
+             names={"欄": "'S'!$C$1:$C$4", "表": "'S'!$C$1:$D$4"})
+    assert _labels(p, cell={"range": "欄"}) == ["2. 分析"]
+    # 名前の範囲の大きさは、ブックを読むときに確かめる
+    r = _labels(p, cell={"range": "表"})
+    assert r.errors == [("v", "labels は使えません: 1 列か 1 行の範囲でだけ使えます（範囲 C1:D4）")]
+    r = _labels(p, cell={"range": "欄", "labels": {"row": 1}})
+    assert "重なっています" in r.errors[0][1]
+
+
 # ---- keep_empty（issue #8） --------------------------------------------------
 
 
@@ -431,7 +472,7 @@ def test_keep_empty(book):
     p = book({"S": {"A1": 5, "A3": 3, "B2": " "}})
     assert one({"cell": {"range": "A1:A3"}, "type": "integer"}, p) == [5, 3]
     assert one({"cell": {"range": "A1:A3"}, "type": "integer", "keep_empty": True}, p) == [5, None, 3]
-    assert one({"cell": {"address": "A1", "size": {"rows": 3}}, "keep_empty": True}, p) == ["5", None, "3"]
+    assert one({"cell": {"at": "A1", "size": {"rows": 3}}, "keep_empty": True}, p) == ["5", None, "3"]
     # 複数列は行優先の 1 列。空白だけのセルも空欄
     assert one({"cell": {"range": "A1:B3"}, "keep_empty": True}, p) == ["5", None, None, None, "3", None]
     assert one({"cell": {"range": "A1:A3"}, "keep_empty": True, "extract": {"match": "5"}}, p) == ["5", None, None]
