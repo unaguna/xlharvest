@@ -17,6 +17,7 @@ from openpyxl.worksheet.worksheet import Worksheet
 from . import convert as conv
 from .book import Book, cell_name
 from .config import Bounds, CellSource, Config
+from .drawings import Drawings, Shape, read_drawings
 from .errors import ConfigError, HarvestError
 from .harvest import check_form
 from .numfmt import round_float
@@ -38,7 +39,8 @@ class Change:
 
     def __str__(self) -> str:
         where = f"{self.sheet}!{self.cell}" if self.cell else f"シート {self.sheet!r}"
-        return f"{where}: {self.detail or self.kind}"
+        detail = (self.detail or self.kind).replace("\n", " ")  # 図形の中の文字は改行を含むことがある
+        return f"{where}: {detail}"
 
 
 @dataclass
@@ -75,6 +77,7 @@ class _Cell(NamedTuple):
 class _Sheet:
     cells: Dict[Tuple[int, int], _Cell]
     merges: Set[Bounds]
+    drawings: Drawings = field(default_factory=Drawings)
 
 
 def _cell(value: Any, epoch: dt.datetime) -> Optional[_Cell]:
@@ -107,6 +110,7 @@ def _read(path: Path) -> Dict[str, Optional[_Sheet]]:
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         wb = openpyxl.load_workbook(path)
+    drawings = read_drawings(path)
     sheets: Dict[str, Optional[_Sheet]] = {}
     for name in wb.sheetnames:
         ws = wb[name]
@@ -120,7 +124,7 @@ def _read(path: Path) -> Dict[str, Optional[_Sheet]]:
             if cell is not None:
                 cells[pos] = cell
         merges = {(m.min_row, m.min_col, m.max_row, m.max_col) for m in ws.merged_cells.ranges}
-        sheets[name] = _Sheet(cells, merges)
+        sheets[name] = _Sheet(cells, merges, drawings.get(name, Drawings()))
     return sheets
 
 
@@ -418,6 +422,8 @@ class Template:
             self._sheets = _read(spec.file)
         except HarvestError as e:
             raise ConfigError([f"template: 原本 {spec.file} を読めません: {e}"]) from None
+        except Exception as e:  # 図形などの部品だけが壊れているとき
+            raise ConfigError([f"template: 原本 {spec.file} を読めません（{type(e).__name__}: {e}）"]) from None
         errors = [f"template: 原本が form_check に合いません: {reason}" for reason in check_form(config, book)]
         self._skip: Dict[str, _Skip] = {name: _Skip() for name in self._sheets}
         self._fixed: List[Tuple[str, str, Bounds]] = []
@@ -533,9 +539,133 @@ class Template:
                 if start is None or end is None or skip.ignores((*start, *end)):
                     continue
                 found.append(((m[0], m[1]), Change(name, _bounds_name(m), kind)))
+        found.extend(_compare_comments(name, a.drawings.comments, b.drawings.comments, grid, skip))
+        found.extend(_compare_shapes(name, a.drawings.shapes, b.drawings.shapes, grid, skip))
         found.sort(key=lambda item: (item[0], item[1].kind))
         return [change for _, change in found]
 
 
 def _overlaps(a: Bounds, b: Bounds) -> bool:
     return a[0] <= b[2] and b[0] <= a[2] and a[1] <= b[3] and b[1] <= a[3]
+
+
+# ---- drawings ----------------------------------------------------------------------
+
+_Found = List[Tuple[Tuple[int, int], Change]]
+
+
+def _compare_comments(
+    sheet: str, a: Dict[Tuple[int, int], str], b: Dict[Tuple[int, int], str], grid: _Grid, skip: _Skip
+) -> _Found:
+    """コメントの違い。記入欄に付いたものも対象にする。"""
+    expected: Dict[Tuple[int, int], str] = {}
+    found: _Found = []
+    for pos, text in a.items():
+        if skip.ignores((*pos, *pos)):
+            continue
+        # 行や列ごと消えたコメントは、もとの位置で知らせる
+        moved = grid.to_answer(*pos)
+        if moved is None:
+            found.append((pos, _drawing_change(sheet, cell_name(*pos), "コメントの削除", text, "")))
+        else:
+            expected[moved] = text
+    for pos in expected.keys() | b.keys():
+        before, after = expected.get(pos), b.get(pos)
+        if before == after:
+            continue
+        origin = grid.to_template(*pos)
+        if origin is not None and skip.ignores((*origin, *origin)):
+            continue
+        kind = "追加" if before is None else "削除" if after is None else "変更"
+        found.append((pos, _drawing_change(sheet, cell_name(*pos), f"コメントの{kind}", before or "", after or "")))
+    return found
+
+
+def _drawing_change(sheet: str, cell: str, kind: str, before: str, after: str) -> Change:
+    shown = f"{before!r} → {after!r}" if before and after else repr(before or after) if before or after else ""
+    return Change(sheet, cell, kind, before, after, f"{kind}（{shown}）" if shown else kind)
+
+
+def _compare_shapes(sheet: str, a: List[Shape], b: List[Shape], grid: _Grid, skip: _Skip) -> _Found:
+    """図形などの増減・移動と、中の文字の違い。記入欄の上に置かれたものも対象にする。"""
+
+    def places(shape: Shape) -> List[Optional[Tuple[int, int]]]:
+        """原本の図形が、手を加えられていなければある位置。
+
+        行や列の挿入につれて動くかどうかは図形の設定によるので、動いた位置と元の位置の両方を認める。
+        """
+        if shape.start is None:
+            return [None]
+        return [p for p in (grid.to_answer(*shape.start), shape.start) if p is not None]
+
+    def distance(x: Shape, y: Shape) -> int:
+        if x.start is None or y.start is None:
+            return 0 if x.start == y.start else _FAR
+        row, col = y.start
+        return min(max(abs(row - p[0]), abs(col - p[1])) for p in places(x) if p is not None)
+
+    before = [s for s in a if s.start is None or not skip.ignores((*s.start, *s.start))]
+    after = []
+    for shape in b:
+        origin = None if shape.start is None else grid.to_template(*shape.start)
+        if origin is None or not skip.ignores((*origin, *origin)):
+            after.append(shape)
+
+    # 条件のきついものから順に、同じ図形を組にしていく。Excel 以外で保存すると名前が変わることが
+    # あるので、名前が違っても中の文字と位置が同じなら同じ図形とみなす
+    pairs: List[Tuple[Shape, Shape]] = []
+    for near, key in (
+        (True, lambda s: (s.family, s.name, s.text)),
+        (True, lambda s: (s.family, s.text)),
+        (False, lambda s: (s.family, s.name, s.text)),
+        (True, lambda s: (s.family, s.name)),
+        (False, lambda s: (s.family, s.text) if s.text else None),
+        (False, lambda s: (s.family, s.name) if s.name else None),
+    ):
+        groups: Dict[Any, List[Shape]] = {}
+        for shape in after:
+            groups.setdefault(key(shape), []).append(shape)
+        rest = []
+        for shape in before:
+            group = groups.get(key(shape)) if key(shape) is not None else None
+            best = min(group, key=lambda y: distance(shape, y)) if group else None
+            if best is None or (near and distance(shape, best) > _NEAR):
+                rest.append(shape)
+                continue
+            pairs.append((shape, best))
+            group.remove(best)
+        before = rest
+        after = [shape for group in groups.values() for shape in group]
+
+    found: _Found = []
+    for x, y in pairs:
+        if x.text != y.text:
+            detail = f"{y.family}の変更（{x} → {y}）"
+            found.append((y.start or (0, 0), Change(sheet, _area(y), f"{y.family}の変更", str(x), str(y), detail)))
+        elif distance(x, y) > _NEAR:
+            detail = f"{y.family}の移動（{y}、もとは {_area(x) or '位置なし'}）"
+            found.append((y.start or (0, 0), Change(sheet, _area(y), f"{y.family}の移動", _area(x), _area(y), detail)))
+    for shape in before:
+        found.append((shape.start or (0, 0), Change(
+            sheet, _area(shape), f"{shape.family}の削除", str(shape), "", _about(f"{shape.family}の削除", shape))))
+    for shape in after:
+        found.append((shape.start or (0, 0), Change(
+            sheet, _area(shape), f"{shape.family}の追加", "", str(shape), _about(f"{shape.family}の追加", shape))))
+    return found
+
+
+_NEAR = 1
+"""置かれたセルがこれ以内の違いなら、動かしていないとみなす。列幅の違いなどで隣のセルになることがある"""
+_FAR = 1 << 30
+
+
+def _about(kind: str, shape: Shape) -> str:
+    return kind if str(shape) == shape.family else f"{kind}（{shape}）"
+
+
+def _area(shape: Shape) -> str:
+    if shape.start is None:
+        return ""
+    if shape.end is None or shape.end == shape.start:
+        return cell_name(*shape.start)
+    return _bounds_name((*shape.start, *shape.end))
